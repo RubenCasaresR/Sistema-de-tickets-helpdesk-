@@ -2672,3 +2672,250 @@ table tbody tr:last-child td {
     color: var(--color-accent-hover);
     text-decoration: underline;
 }
+
+/* ============================================================
+   Auditoría de Mejoras — Nuevos Componentes
+   ============================================================ */
+
+/* ── Presencia de Agentes ── */
+.presencia-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    font-size: 0.78rem;
+    color: var(--color-accent);
+    background: rgba(99, 102, 241, 0.08);
+    border-radius: 100px;
+    border: 1px solid rgba(99, 102, 241, 0.15);
+    animation: fadeIn 0.3s ease;
+}
+
+/* ── SLA Violated Badge ── */
+.badge.sla-violated {
+    background: rgba(220, 38, 38, 0.12);
+    color: var(--color-danger);
+    border: 1px solid rgba(220, 38, 38, 0.25);
+    font-weight: 600;
+    animation: pulse-sla 2s ease-in-out infinite;
+}
+
+@keyframes pulse-sla {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+}
+
+/* ── Slide Down Animation for Comments ── */
+@keyframes slideDown {
+    from { opacity: 0; max-height: 0; transform: translateY(-12px); }
+    to { opacity: 1; max-height: 500px; transform: translateY(0); }
+}
+
+.comment.slide-down {
+    animation: slideDown 0.4s ease-out;
+    overflow: hidden;
+}
+
+/* ── Timer Fade In ── */
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.timer-display.fade-in {
+    animation: fadeIn 0.3s ease;
+}
+
+/* ── Timer Button States ── */
+.timer-btn-start {
+    transition: all 0.25s ease;
+}
+
+.timer-btn-start.is-active {
+    background: var(--color-danger);
+    border-color: var(--color-danger);
+    color: #fff;
+}
+
+.timer-active {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px;
+    background: rgba(220, 38, 38, 0.06);
+    border-radius: var(--radius-sm);
+    border: 1px solid rgba(220, 38, 38, 0.12);
+}
+
+.timer-display {
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--color-danger);
+    letter-spacing: 0.04em;
+}
+
+/* ── Scroll Sentinel for Infinite Scroll ── */
+.scroll-sentinel {
+    height: 1px;
+    width: 100%;
+}
+
+/* ── Time Entries Refinements ── */
+.time-entries {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.time-entry {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    background: var(--color-bg);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border-light);
+    font-size: 0.85rem;
+}
+
+.time-entry-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.time-entry-duration {
+    font-weight: 600;
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    color: var(--color-text-primary);
+}
+
+/* ── Dark mode overrides for new components ── */
+[data-theme="dark"] .presencia-indicator {
+    background: rgba(99, 102, 241, 0.12);
+    border-color: rgba(99, 102, 241, 0.2);
+}
+
+[data-theme="dark"] .timer-active {
+    background: rgba(220, 38, 38, 0.1);
+    border-color: rgba(220, 38, 38, 0.2);
+}
+
+[data-theme="dark"] .badge.sla-violated {
+    background: rgba(239, 68, 68, 0.15);
+    border-color: rgba(239, 68, 68, 0.3);
+}
+
+[data-theme="dark"] .time-entry {
+    background: var(--color-surface);
+    border-color: var(--color-border);
+}
+
+/* ── KB Search Results ── */
+.kb-results {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.kb-result-item {
+    padding: 12px 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.kb-result-item:hover {
+    border-color: var(--color-accent);
+    background: var(--color-bg);
+}
+
+.kb-result-item .kb-result-title {
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: var(--color-text-primary);
+    margin-bottom: 4px;
+}
+
+.kb-result-item .kb-result-excerpt {
+    font-size: 0.82rem;
+    color: var(--color-text-secondary);
+    line-height: 1.5;
+}
+
+.kb-no-results {
+    text-align: center;
+    padding: 24px;
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+}
+
+/* ── Split Ticket Button ── */
+.comment-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.split-ticket-btn {
+    font-size: 0.75rem;
+    padding: 3px 10px;
+    opacity: 0.5;
+    transition: opacity 0.2s ease;
+}
+
+.comment:hover .split-ticket-btn {
+    opacity: 1;
+}
+
+/* ── Canned Response Select ── */
+#cannedResponseSelect {
+    font-size: 0.8rem;
+    padding: 6px 12px;
+    background: var(--color-bg);
+    border-color: var(--color-border-light);
+}
+
+#cannedResponseSelect:focus {
+    border-color: var(--color-accent);
+}
+
+/* ── History refinements ── */
+.history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.history-item {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+}
+
+.history-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-border);
+    margin-top: 6px;
+    flex-shrink: 0;
+}
+
+.history-content {
+    font-size: 0.85rem;
+    color: var(--color-text-secondary);
+    line-height: 1.5;
+}
+
+.history-content strong {
+    color: var(--color-text-primary);
+}
+
+.history-date {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+    margin-top: 2px;
+}

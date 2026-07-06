@@ -51,8 +51,8 @@ if (!$tiene_acceso) {
     exit;
 }
 
-// --- Serve file ---
-    $path = __DIR__ . '/uploads/tickets/' . $ticket_id . '/' . basename($archivo['nombre_archivo']);
+// --- Serve file from secure path outside public root ---
+$path = UPLOAD_PATH . '/tickets/' . $ticket_id . '/' . basename($archivo['nombre_archivo']);
 if (!file_exists($path)) {
     http_response_code(404);
     echo 'Archivo no encontrado.';

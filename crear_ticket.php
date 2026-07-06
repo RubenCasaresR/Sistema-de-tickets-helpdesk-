@@ -17,6 +17,26 @@ $personal_staff = $staffStmt->fetchAll();
 $categoriasStmt = $pdo->query("SELECT id, nombre FROM categorias WHERE activo = 1 ORDER BY nombre");
 $categorias = $categoriasStmt->fetchAll();
 
+// ── Base de Conocimientos: búsqueda predictiva ──
+$busqueda_kb = trim($_GET['q'] ?? '');
+$articulos_kb = [];
+if (strlen($busqueda_kb) >= 2) {
+    try {
+        $stmt = $pdo->prepare("SELECT id, titulo, SUBSTRING(contenido, 1, 200) AS excerpt FROM articulos_base WHERE activo = 1 AND MATCH(titulo, contenido, palabras_clave) AGAINST (:q IN NATURAL LANGUAGE MODE) LIMIT 5");
+        $stmt->execute([':q' => $busqueda_kb]);
+        $articulos_kb = $stmt->fetchAll();
+    } catch (PDOException $e) {
+        $articulos_kb = [];
+    }
+}
+
+// Si es solicitud AJAX de búsqueda KB, devolver JSON
+if (strlen($busqueda_kb) >= 2 && !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+    header('Content-Type: application/json');
+    echo json_encode(['articulos' => $articulos_kb]);
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $titulo       = trim($_POST['titulo'] ?? '');
     $descripcion  = trim($_POST['descripcion'] ?? '');
@@ -45,14 +65,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $pdo->beginTransaction();
 
-            // Insert with temporary unique folio first
-            $tempFolio = 'TCK-' . bin2hex(random_bytes(4));
+            // El folio se asigna automáticamente mediante trigger BEFORE INSERT
             $insert = $pdo->prepare('
-                INSERT INTO tickets (folio, titulo, descripcion, prioridad, creador_id, asignado_id, categoria_id)
-                VALUES (:folio, :titulo, :descripcion, :prioridad, :creador_id, :asignado_id, :categoria_id)
+                INSERT INTO tickets (titulo, descripcion, prioridad, creador_id, asignado_id, categoria_id)
+                VALUES (:titulo, :descripcion, :prioridad, :creador_id, :asignado_id, :categoria_id)
             ');
             $insert->execute([
-                ':folio'        => $tempFolio,
                 ':titulo'       => $titulo,
                 ':descripcion'  => $descripcion,
                 ':prioridad'    => $prioridad,
@@ -62,10 +80,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
 
             $new_ticket_id = (int) $pdo->lastInsertId();
-            $folio  = 'TCK-' . str_pad((string) $new_ticket_id, 5, '0', STR_PAD_LEFT);
 
-            $updFolio = $pdo->prepare('UPDATE tickets SET folio = :folio WHERE id = :id');
-            $updFolio->execute([':folio' => $folio, ':id' => $new_ticket_id]);
+            // Leer el folio asignado por el trigger
+            $folioStmt = $pdo->prepare('SELECT folio FROM tickets WHERE id = :id');
+            $folioStmt->execute([':id' => $new_ticket_id]);
+            $folio = $folioStmt->fetch()['folio'] ?? ('TCK-' . str_pad((string) $new_ticket_id, 5, '0', STR_PAD_LEFT));
 
             $pdo->commit();
             registrarHistorialTicket($pdo, $new_ticket_id, $_SESSION['usuario_id'], 'creacion', "Ticket {$folio} creado");
@@ -103,6 +122,29 @@ $page_title = 'Nuevo Ticket';
     <h1>Nuevo Ticket</h1>
     <p>Crea una solicitud de soporte para que nuestro equipo pueda ayudarte.</p>
 </div>
+
+<!-- Base de Conocimientos: Búsqueda Predictiva -->
+<div class="card mb-6" id="kbSearchCard" style="max-width:860px">
+    <div class="card-header">
+        <h3>Buscar en Base de Conocimientos</h3>
+        <span class="text-muted text-small">Encuentra respuestas rápidas antes de crear un ticket</span>
+    </div>
+    <div class="card-body">
+        <div class="form-group mb-2">
+            <input type="text" id="kbSearchInput" class="form-control" placeholder="Describe tu problema para buscar soluciones..." autocomplete="off">
+        </div>
+        <div id="kbResults" class="kb-results" style="display:none"></div>
+    </div>
+</div>
+
+<style>
+.kb-results { display: flex; flex-direction: column; gap: 8px; }
+.kb-result-item { padding: 12px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); cursor: pointer; transition: var(--transition); }
+.kb-result-item:hover { border-color: var(--color-accent); background: var(--color-bg); }
+.kb-result-item .kb-result-title { font-weight: 600; font-size: 0.9rem; color: var(--color-text-primary); margin-bottom: 4px; }
+.kb-result-item .kb-result-excerpt { font-size: 0.82rem; color: var(--color-text-secondary); line-height: 1.5; }
+.kb-no-results { text-align: center; padding: 24px; color: var(--color-text-muted); font-size: 0.85rem; }
+</style>
 
 <div class="card" style="max-width:860px">
     <div class="card-header">
@@ -226,6 +268,7 @@ Asignacion
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    // Priority picker
     var picker = document.getElementById('priorityPicker');
     if (picker) {
         var options = picker.querySelectorAll('.priority-option');
@@ -236,6 +279,46 @@ document.addEventListener('DOMContentLoaded', function() {
                 var radio = this.querySelector('input[type="radio"]');
                 if (radio) radio.checked = true;
             });
+        });
+    }
+
+    // Base de Conocimientos - Búsqueda Predictiva
+    var kbInput = document.getElementById('kbSearchInput');
+    var kbResults = document.getElementById('kbResults');
+    if (kbInput && kbResults) {
+        var debounceTimer;
+        kbInput.addEventListener('input', function() {
+            clearTimeout(debounceTimer);
+            var q = this.value.trim();
+            if (q.length < 2) {
+                kbResults.style.display = 'none';
+                kbResults.innerHTML = '';
+                return;
+            }
+            debounceTimer = setTimeout(function() {
+                fetch(window.location.pathname + '?q=' + encodeURIComponent(q), {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    kbResults.innerHTML = '';
+                    if (data.articulos && data.articulos.length > 0) {
+                        data.articulos.forEach(function(art) {
+                            var item = document.createElement('div');
+                            item.className = 'kb-result-item';
+                            item.innerHTML = '<div class="kb-result-title">' + art.titulo + '</div><div class="kb-result-excerpt">' + art.excerpt + '...</div>';
+                            kbResults.appendChild(item);
+                        });
+                        kbResults.style.display = 'flex';
+                    } else {
+                        kbResults.innerHTML = '<div class="kb-no-results">No se encontraron artículos. Puedes continuar creando tu ticket.</div>';
+                        kbResults.style.display = 'flex';
+                    }
+                })
+                .catch(function() {
+                    kbResults.style.display = 'none';
+                });
+            }, 400);
         });
     }
 });

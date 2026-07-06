@@ -1,0 +1,11 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # Si el archivo o carpeta existe físicamente en el servidor, lo muestra
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+
+    # Si no existe, envía la solicitud al index.php para que el sistema decida qué mostrar
+    RewriteRule ^(.*)$ index.php [QSA,L]
+</IfModule>

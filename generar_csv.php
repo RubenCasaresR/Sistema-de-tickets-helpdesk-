@@ -39,20 +39,27 @@ if (count($tickets) > 5000) {
 header('Content-Type: text/csv; charset=utf-8');
 header('Content-Disposition: attachment; filename="reporte_tickets_' . date('Y-m-d') . '.csv"');
 
+$sanitize = function($value) {
+    $value = strip_tags($value);
+    $value = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $value);
+    $value = preg_replace('/[\x{0000}-\x{001F}]/u', '', $value);
+    return $value;
+};
+
 $output = fopen('php://output', 'w');
 fprintf($output, chr(0xEF) . chr(0xBB) . chr(0xBF)); // BOM UTF-8
 fputcsv($output, ['Folio', 'Titulo', 'Estado', 'Prioridad', 'Creador', 'Asignado', 'Fecha Creacion', 'Fecha Cierre']);
 
 foreach ($tickets as $t) {
     fputcsv($output, [
-        $t['folio'],
-        $t['titulo'],
-        $t['estado'],
-        $t['prioridad'],
-        $t['creador_nombre'],
-        $t['asignado_nombre'] ?? '',
-        $t['fecha_creacion'],
-        $t['fecha_cierre'] ?? '',
+        $sanitize($t['folio']),
+        $sanitize($t['titulo']),
+        $sanitize($t['estado']),
+        $sanitize($t['prioridad']),
+        $sanitize($t['creador_nombre']),
+        $sanitize($t['asignado_nombre'] ?? ''),
+        $sanitize($t['fecha_creacion']),
+        $sanitize($t['fecha_cierre'] ?? ''),
     ]);
 }
 

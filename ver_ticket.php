@@ -180,6 +180,15 @@ $comStmt = $pdo->prepare('
     ORDER BY c.fecha ASC
 ');
 
+// ── Respuestas predefinidas (Canned Responses) ──
+$respuestas_predefinidas = [];
+try {
+    $rpStmt = $pdo->query("SELECT id, titulo, contenido FROM respuestas_predefinidas WHERE activo = 1 ORDER BY titulo");
+    $respuestas_predefinidas = $rpStmt->fetchAll();
+} catch (PDOException $e) {
+    $respuestas_predefinidas = [];
+}
+
 // Si es AJAX y se envio un comentario, devolver solo el HTML del contenedor de comentarios
 if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']) && $_POST['accion'] === 'comentar') {
     // Re-fetch ticket
@@ -212,11 +221,22 @@ if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])
                                 <span class="comment-role-badge assigned-badge">Responsable</span>
                             <?php endif; ?>
                             <?php if (!empty($com['es_interna'])): ?>
-                                <span class="comment-role-badge" style="background:#dc2626;color:#fff">🔒 Interna</span>
+                                <span class="comment-role-badge" style="background:#dc2626;color:#fff">Interna</span>
+                            <?php endif; ?>
+                            <?php if (!empty($com['es_split_origen'])): ?>
+                                <span class="comment-role-badge" style="background:#6366f1;color:#fff">Split</span>
                             <?php endif; ?>
                             <span class="comment-date"><?= htmlspecialchars(date('d/m/Y H:i', strtotime($com['fecha']))) ?></span>
                         </div>
                         <div class="comment-text"><?= sanitizarDescripcion($com['mensaje']) ?></div>
+                        <?php if ($is_staff && empty($com['es_interna'])): ?>
+                        <div class="comment-actions" style="margin-top:8px">
+                            <button type="button" class="btn btn-outline btn-sm split-ticket-btn"
+                                    data-comentario-id="<?= (int) $com['id'] ?>"
+                                    data-ticket-id="<?= (int) $ticket_id ?>"
+                                    title="Convertir este comentario en un ticket nuevo">↗ Split</button>
+                        </div>
+                        <?php endif; ?>
                     </div>
                 </div>
             <?php endforeach; ?>
@@ -227,6 +247,16 @@ if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])
                 <form method="post" action="" id="formComentario">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
                     <input type="hidden" name="accion" value="comentar">
+                    <?php if ($is_staff && count($respuestas_predefinidas) > 0): ?>
+                    <div class="form-group" style="margin-bottom:8px">
+                        <select id="cannedResponseSelect" class="form-control" style="font-size:0.8rem">
+                            <option value="">— Insertar respuesta predefinida —</option>
+                            <?php foreach ($respuestas_predefinidas as $rp): ?>
+                                <option value="<?= htmlspecialchars($rp['contenido'], ENT_QUOTES) ?>"><?= htmlspecialchars($rp['titulo']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <?php endif; ?>
                     <div class="quill-wrapper">
                         <label>Registrar avance o responder</label>
                         <div class="quill-editor" data-target="mensaje" data-placeholder="Describe los avances realizados hoy..."></div>
@@ -235,7 +265,7 @@ if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])
                     <div class="form-group" style="margin-top:10px">
                         <label class="flex gap-2" style="align-items:center;cursor:pointer;font-weight:400">
                             <input type="checkbox" name="es_interna" value="1">
-                            <span>🔒 Nota interna (solo visible para staff)</span>
+                            <span>Nota interna (solo visible para staff)</span>
                         </label>
                     </div>
                     <button type="submit" class="btn btn-primary">Registrar Avance</button>
@@ -289,6 +319,25 @@ try {
 $staffStmt = $pdo->query("SELECT id, nombre FROM usuarios WHERE rol IN ('soporte', 'admin') ORDER BY nombre");
 $personal_staff = $staffStmt->fetchAll();
 
+// ── SLA: verificar si el ticket tiene SLA vencido ──
+$sla_vencido = !empty($ticket['sla_vencio_respuesta']) || !empty($ticket['sla_vencio_resolucion']);
+
+// ── Detectar primera respuesta del staff y guardar ──
+if (empty($ticket['primera_respuesta_at'])) {
+    $prStmt = $pdo->prepare("
+        SELECT MIN(c.fecha) AS fecha FROM comentarios_ticket c
+        JOIN usuarios u ON u.id = c.usuario_id
+        WHERE c.ticket_id = :id AND u.rol IN ('soporte', 'admin')
+    ");
+    $prStmt->execute([':id' => $ticket_id]);
+    $prRow = $prStmt->fetch();
+    if (!empty($prRow['fecha'])) {
+        $pdo->prepare('UPDATE tickets SET primera_respuesta_at = :fecha WHERE id = :id AND primera_respuesta_at IS NULL')
+            ->execute([':fecha' => $prRow['fecha'], ':id' => $ticket_id]);
+        $ticket['primera_respuesta_at'] = $prRow['fecha'];
+    }
+}
+
 $csrf_token = generarTokenCSRF();
 
 // Success message
@@ -311,8 +360,18 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
 
 <div class="page-header">
     <a href="<?= $is_staff ? url('panel_admin.php') : url('mis_tickets.php') ?>" class="btn btn-outline btn-sm mb-4">&larr; Volver</a>
-    <h1>Ticket <?= htmlspecialchars($ticket['folio']) ?></h1>
-    <p><?= htmlspecialchars($ticket['titulo']) ?></p>
+    <div class="flex-between">
+        <div>
+            <h1>Ticket <?= htmlspecialchars($ticket['folio']) ?></h1>
+            <p><?= htmlspecialchars($ticket['titulo']) ?></p>
+        </div>
+        <?php if ($sla_vencido): ?>
+            <span class="badge sla-violated">SLA Vencido</span>
+        <?php endif; ?>
+    </div>
+    <?php if ($is_staff): ?>
+        <div id="presenciaIndicator" class="presencia-indicator" style="display:none;margin-top:8px"></div>
+    <?php endif; ?>
 </div>
 
 <div class="split-layout">
@@ -443,9 +502,23 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
                                         <?php if ((int) $com['usuario_id'] === (int) $ticket['asignado_id']): ?>
                                             <span class="comment-role-badge assigned-badge">Responsable</span>
                                         <?php endif; ?>
+                                        <?php if (!empty($com['es_interna'])): ?>
+                                            <span class="comment-role-badge" style="background:#dc2626;color:#fff">Interna</span>
+                                        <?php endif; ?>
+                                        <?php if (!empty($com['es_split_origen'])): ?>
+                                            <span class="comment-role-badge" style="background:#6366f1;color:#fff">Split</span>
+                                        <?php endif; ?>
                                         <span class="comment-date"><?= htmlspecialchars(date('d/m/Y H:i', strtotime($com['fecha']))) ?></span>
                                     </div>
                                     <div class="comment-text"><?= sanitizarDescripcion($com['mensaje']) ?></div>
+                                    <?php if ($is_staff && empty($com['es_interna'])): ?>
+                                    <div class="comment-actions" style="margin-top:8px">
+                                        <button type="button" class="btn btn-outline btn-sm split-ticket-btn"
+                                                data-comentario-id="<?= (int) $com['id'] ?>"
+                                                data-ticket-id="<?= (int) $ticket_id ?>"
+                                                title="Convertir este comentario en un ticket nuevo">↗ Split</button>
+                                    </div>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         <?php endforeach; ?>
@@ -457,6 +530,17 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
                     <form method="post" action="" id="formComentario">
                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
                         <input type="hidden" name="accion" value="comentar">
+
+                        <?php if ($is_staff && count($respuestas_predefinidas) > 0): ?>
+                        <div class="form-group" style="margin-bottom:8px">
+                            <select id="cannedResponseSelect" class="form-control" style="font-size:0.8rem">
+                                <option value="">— Insertar respuesta predefinida —</option>
+                                <?php foreach ($respuestas_predefinidas as $rp): ?>
+                                    <option value="<?= htmlspecialchars($rp['contenido'], ENT_QUOTES) ?>"><?= htmlspecialchars($rp['titulo']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <?php endif; ?>
 
                         <div class="quill-wrapper">
                             <label>Registrar avance o responder</label>
@@ -587,6 +671,7 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    // ── Confirmar cambio de estado ──
     var estadoForm = document.querySelector('.side-panel form');
     if (estadoForm) {
         estadoForm.addEventListener('submit', function(e) {
@@ -605,6 +690,189 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
+
+    // ── Timer Asíncrono ──
+    document.addEventListener('submit', function(e) {
+        var form = e.target;
+        if (form && form.classList.contains('timer-form')) {
+            e.preventDefault();
+            var btn = form.querySelector('button[type="submit"]');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = '...';
+            }
+            var formData = new FormData(form);
+            fetch(form.action, {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: formData
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.success) {
+                    var container = document.getElementById('timeTrackerActions');
+                    if (container && data.html) {
+                        container.innerHTML = data.html;
+                    }
+                    if (data.tiempo_total) {
+                        var totalEl = document.querySelector('.side-panel .info-row .value');
+                        if (totalEl && totalEl.textContent.indexOf('h') !== -1) {
+                            totalEl.textContent = data.tiempo_total;
+                        }
+                    }
+                    if (window.showToast) showToast(data.message, 'success');
+                } else {
+                    if (window.showToast) showToast(data.error || 'Error', 'error');
+                }
+                if (btn) { btn.disabled = false; btn.textContent = 'Iniciar Timer'; }
+            })
+            .catch(function() {
+                if (window.showToast) showToast('Error de conexion', 'error');
+                if (btn) { btn.disabled = false; btn.textContent = 'Iniciar Timer'; }
+            });
+        }
+    });
+
+    // ── Presencia de Agentes ──
+    <?php if ($is_staff): ?>
+    var ticketId = <?= (int) $ticket_id ?>;
+    var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    var csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+
+    function enviarPing() {
+        var formData = new FormData();
+        formData.append('ticket_id', ticketId);
+        formData.append('csrf_token', csrfToken);
+        fetch(window.BASE_URL + '/ajax_presencia.php', {
+            method: 'POST',
+            body: formData
+        }).catch(function() {});
+    }
+
+    function consultarPresencia() {
+        fetch(window.BASE_URL + '/ajax_presencia.php?id=' + ticketId)
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var el = document.getElementById('presenciaIndicator');
+                if (!el) return;
+                if (data.usuarios && data.usuarios.length > 0) {
+                    el.textContent = '👤 ' + data.usuarios.join(', ') + ' está(n) viendo este ticket';
+                    el.style.display = 'block';
+                } else {
+                    el.style.display = 'none';
+                }
+            })
+            .catch(function() {});
+    }
+
+    enviarPing();
+    setInterval(enviarPing, 20000);
+    setInterval(consultarPresencia, 15000);
+    <?php endif; ?>
+
+    // ── Canned Responses ──
+    var cannedSelect = document.getElementById('cannedResponseSelect');
+    if (cannedSelect) {
+        cannedSelect.addEventListener('change', function() {
+            if (this.value) {
+                var quillEl = document.querySelector('.quill-editor');
+                if (typeof quillInstances !== 'undefined') {
+                    var quill = quillInstances.find(function(q) { return q.container === quillEl; });
+                    if (quill) {
+                        quill.root.innerHTML = this.value;
+                    }
+                }
+                this.value = '';
+            }
+        });
+    }
+
+    // ── Split Ticket ──
+    document.addEventListener('click', function(e) {
+        var btn = e.target;
+        if (btn && btn.classList.contains('split-ticket-btn')) {
+            e.preventDefault();
+            var comentarioId = btn.getAttribute('data-comentario-id');
+            var ticketId = btn.getAttribute('data-ticket-id');
+            if (!comentarioId || !ticketId) return;
+            if (!confirm('¿Convertir este comentario en un ticket nuevo? Se creara un ticket separado vinculado a este.')) return;
+
+            var formData = new FormData();
+            formData.append('csrf_token', csrfToken);
+            formData.append('comentario_id', comentarioId);
+            formData.append('ticket_id', ticketId);
+
+            btn.disabled = true;
+            btn.textContent = '...';
+
+            fetch(window.BASE_URL + '/ajax_split_ticket.php', {
+                method: 'POST',
+                body: formData
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.success && data.redirect) {
+                    window.location.href = data.redirect;
+                } else {
+                    if (window.showToast) showToast(data.error || 'Error al dividir el ticket.', 'error');
+                    btn.disabled = false;
+                    btn.textContent = '↗ Split';
+                }
+            })
+            .catch(function() {
+                if (window.showToast) showToast('Error de conexion.', 'error');
+                btn.disabled = false;
+                btn.textContent = '↗ Split';
+            });
+        }
+    });
+
+    // ── Polling en Tiempo Real ──
+    <?php if ($is_staff): ?>
+    (function() {
+        var lastCommentDate = '';
+        var lastCommentEl = document.querySelector('.comment-thread .comment:last-child .comment-date');
+        if (lastCommentEl) {
+            lastCommentDate = lastCommentEl.textContent.trim();
+        }
+
+        var lastComments = document.querySelectorAll('.comment-thread .comment');
+        var lastId = 0;
+        if (lastComments.length > 0) {
+            var last = lastComments[lastComments.length - 1];
+            var splitBtn = last.querySelector('.split-ticket-btn');
+            if (splitBtn) lastId = parseInt(splitBtn.getAttribute('data-comentario-id')) || 0;
+        }
+
+        setInterval(function() {
+            var url = window.BASE_URL + '/ajax_ticket_polling.php?id=' + ticketId;
+            if (lastCommentDate) url += '&since=' + encodeURIComponent(lastCommentDate);
+
+            fetch(url)
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data.comments && data.comments.length > 0) {
+                        var thread = document.querySelector('.comment-thread');
+                        if (thread) {
+                            data.comments.forEach(function(com) {
+                                // Avoid duplicates
+                                if (com.id <= lastId) return;
+                                var temp = document.createElement('div');
+                                temp.innerHTML = com.html;
+                                var newComment = temp.firstElementChild;
+                                if (newComment) {
+                                    thread.appendChild(newComment);
+                                }
+                                lastId = com.id;
+                                lastCommentDate = com.fecha;
+                            });
+                        }
+                    }
+                })
+                .catch(function() {});
+        }, 10000);
+    })();
+    <?php endif; ?>
 });
 </script>
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

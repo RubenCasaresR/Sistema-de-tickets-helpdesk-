@@ -117,8 +117,8 @@ if ($archivo['size'] > $max_size) {
     exit;
 }
 
-// Crear directorio de uploads
-$upload_dir = __DIR__ . '/uploads/tickets/' . $ticket_id;
+// Crear directorio de uploads (ruta segura fuera de raíz pública)
+$upload_dir = UPLOAD_PATH . '/tickets/' . $ticket_id;
 if (!is_dir($upload_dir)) {
     if (!mkdir($upload_dir, 0755, true) && !is_dir($upload_dir)) {
         http_response_code(500);

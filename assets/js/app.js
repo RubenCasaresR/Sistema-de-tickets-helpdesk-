@@ -764,4 +764,137 @@
         });
     }
 
+    // ---------- Infinite Scroll Kanban (Dashboard) ----------
+    var kanbanColumnBodies = document.querySelectorAll('.kanban-board .kanban-column-body');
+    kanbanColumnBodies.forEach(function (col) {
+        if (col.classList.contains('sortable-container') && !col._infiniteScrollInitialized) {
+            col._infiniteScrollInitialized = true;
+            var estado = col.getAttribute('data-estado');
+            if (!estado) return;
+
+            // Don't initialize if Sortable is present (conflict)
+            if (typeof Sortable !== 'undefined') return;
+
+            var offset = col.querySelectorAll('.kanban-card').length;
+            var loading = false;
+            var hasMore = true;
+
+            // Build current filter params
+            var urlParams = new URLSearchParams(window.location.search);
+            var filtroEstado = urlParams.get('estado') || '';
+            var filtroPrioridad = urlParams.get('prioridad') || '';
+            var filtroCategoria = urlParams.get('categoria_id') || '';
+
+            var sentinel = document.createElement('div');
+            sentinel.className = 'scroll-sentinel';
+            sentinel.style.height = '1px';
+            col.appendChild(sentinel);
+
+            var observer = new IntersectionObserver(function (entries) {
+                if (entries[0].isIntersecting && !loading && hasMore) {
+                    loading = true;
+                    var params = 'estado=' + encodeURIComponent(estado) +
+                        '&offset=' + offset + '&limit=10' +
+                        '&filtro_estado=' + encodeURIComponent(filtroEstado) +
+                        '&filtro_prioridad=' + encodeURIComponent(filtroPrioridad) +
+                        '&filtro_categoria=' + encodeURIComponent(filtroCategoria);
+
+                    fetch(window.BASE_URL + '/ajax_kanban_cargar.php?' + params)
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                            if (data.html) {
+                                sentinel.insertAdjacentHTML('beforebegin', data.html);
+                                offset += data.count;
+                            }
+                            if (!data.has_more) {
+                                hasMore = false;
+                                observer.unobserve(sentinel);
+                                sentinel.style.display = 'none';
+                            }
+                            loading = false;
+                        })
+                        .catch(function () {
+                            loading = false;
+                        });
+                }
+            }, { rootMargin: '300px' });
+
+            observer.observe(sentinel);
+        }
+    });
+
+    // ---------- Infinite Scroll Task Kanban ----------
+    var taskKanbanBodies = document.querySelectorAll('#taskKanbanBoard .task-column-body');
+    taskKanbanBodies.forEach(function (col) {
+        if (col._taskInfiniteScroll) return;
+        col._taskInfiniteScroll = true;
+
+        var estado = col.getAttribute('data-estado');
+        if (!estado) return;
+
+        var offset = col.querySelectorAll('.task-card').length;
+        var loading = false;
+        var hasMore = true;
+
+        var sentinel = document.createElement('div');
+        sentinel.className = 'scroll-sentinel';
+        sentinel.style.height = '1px';
+        col.appendChild(sentinel);
+
+        var observer = new IntersectionObserver(function (entries) {
+            if (entries[0].isIntersecting && !loading && hasMore) {
+                loading = true;
+                fetch(window.BASE_URL + '/ajax_kanban_tareas_cargar.php?estado=' + encodeURIComponent(estado) + '&offset=' + offset + '&limit=10')
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (data.html) {
+                            sentinel.insertAdjacentHTML('beforebegin', data.html);
+                            offset += data.count;
+                        }
+                        if (!data.has_more) {
+                            hasMore = false;
+                            observer.unobserve(sentinel);
+                            sentinel.style.display = 'none';
+                        }
+                        loading = false;
+                    })
+                    .catch(function () {
+                        loading = false;
+                    });
+            }
+        }, { rootMargin: '300px' });
+
+        observer.observe(sentinel);
+    });
+
+    // ---------- Canned Responses (global delegation for AJAX-loaded content) ----------
+    document.addEventListener('change', function (e) {
+        var select = e.target;
+        if (select && select.id === 'cannedResponseSelect') {
+            if (select.value) {
+                var quillEl = document.querySelector('.quill-editor');
+                if (typeof quillInstances !== 'undefined') {
+                    var quill = quillInstances.find(function (q) { return q.container === quillEl; });
+                    if (quill) {
+                        quill.root.innerHTML = select.value;
+                    }
+                }
+                select.value = '';
+            }
+        }
+    });
+
+    // ---------- Timer Async (global delegation for AJAX-loaded content) ----------
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (form && form.classList.contains('timer-form')) {
+            // This is handled in ver_ticket.php inline script if it exists
+            // Fallback for other pages that might have timer forms
+            if (!form._timerHandlerAttached) {
+                form._timerHandlerAttached = true;
+                // Already handled by inline script in ver_ticket.php
+            }
+        }
+    });
+
 })();

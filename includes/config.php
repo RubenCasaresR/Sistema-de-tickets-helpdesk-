@@ -22,6 +22,9 @@ define('DB_PASS', getenv('DB_PASS') ?: '');
 define('BASE_URL', getenv('BASE_URL') ?: '/helpdesk');
 define('SESSION_LIFETIME', (int) (getenv('SESSION_LIFETIME') ?: 28800));
 
+define('UPLOAD_PATH', getenv('UPLOAD_PATH') ?: __DIR__ . '/../storage/uploads');
+define('UPLOAD_URL', getenv('UPLOAD_URL') ?: BASE_URL . '/storage/uploads');
+
 function url(string $path = ''): string
 {
     $base = rtrim(BASE_URL, '/');

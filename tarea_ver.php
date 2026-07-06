@@ -242,15 +242,15 @@ $page_title = ($tarea['titulo'] ?? 'Tarea');
                 <span class="text-muted text-small">Total: <?= formatoTiempo($tiempoTotal) ?></span>
             </div>
             <div class="card-body">
-                <div class="time-tracker-actions mb-4">
+                <div class="time-tracker-actions mb-4" id="timeTrackerActions">
                     <?php if ($timerActivo): ?>
                         <?php $inicio = strtotime($timerActivo['fecha_inicio']); $transcurrido = time() - $inicio; ?>
-                        <form method="post" action="<?= url('ajax_tarea_tiempo.php') ?>" class="timer-form" data-tarea-id="<?= $id ?>">
+                        <form method="post" action="<?= url('ajax_tarea_tiempo_async.php') ?>" class="timer-form" data-tarea-id="<?= $id ?>">
                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
                             <input type="hidden" name="accion" value="detener">
                             <input type="hidden" name="tarea_id" value="<?= $id ?>">
                             <div class="timer-active">
-                                <span class="timer-display" data-start="<?= $inicio ?>"><?php
+                                <span class="timer-display fade-in" data-start="<?= $inicio ?>"><?php
                                     $h = floor($transcurrido / 3600);
                                     $m = floor(($transcurrido % 3600) / 60);
                                     $s = $transcurrido % 60;
@@ -260,11 +260,11 @@ $page_title = ($tarea['titulo'] ?? 'Tarea');
                             </div>
                         </form>
                     <?php else: ?>
-                        <form method="post" action="<?= url('ajax_tarea_tiempo.php') ?>" class="timer-form" data-tarea-id="<?= $id ?>">
+                        <form method="post" action="<?= url('ajax_tarea_tiempo_async.php') ?>" class="timer-form" data-tarea-id="<?= $id ?>">
                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
                             <input type="hidden" name="accion" value="iniciar">
                             <input type="hidden" name="tarea_id" value="<?= $id ?>">
-                            <button type="submit" class="btn btn-primary btn-sm">Iniciar Timer</button>
+                            <button type="submit" class="btn btn-primary btn-sm timer-btn-start">Iniciar Timer</button>
                         </form>
                     <?php endif; ?>
                 </div>
