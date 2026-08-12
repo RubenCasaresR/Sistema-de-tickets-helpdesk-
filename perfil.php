@@ -60,13 +60,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     try {
                         if ($pass_nueva !== '') {
                             $hash = password_hash($pass_nueva, PASSWORD_DEFAULT);
-                            $upd = $pdo->prepare('UPDATE usuarios SET nombre = :nombre, email = :email, password = :password WHERE id = :id');
-                            $upd->execute([':nombre' => $nombre_nuevo, ':email' => $email_nuevo, ':password' => $hash, ':id' => $usuario_id]);
+                            $nuevoToken = bin2hex(random_bytes(32));
+                            $upd = $pdo->prepare('UPDATE usuarios SET nombre = :nombre, email = :email, password = :password, session_token = :token WHERE id = :id');
+                            $upd->execute([':nombre' => $nombre_nuevo, ':email' => $email_nuevo, ':password' => $hash, ':token' => $nuevoToken, ':id' => $usuario_id]);
+                            session_regenerate_id(true);
+                            $_SESSION['session_token'] = $nuevoToken;
                         } else {
                             $upd = $pdo->prepare('UPDATE usuarios SET nombre = :nombre, email = :email WHERE id = :id');
                             $upd->execute([':nombre' => $nombre_nuevo, ':email' => $email_nuevo, ':id' => $usuario_id]);
                         }
                         $_SESSION['nombre'] = $nombre_nuevo;
+                        $_SESSION['email']  = $email_nuevo;
                         $success = 'Perfil actualizado correctamente.';
                         $nombre  = $nombre_nuevo;
                         $email   = $email_nuevo;

@@ -43,6 +43,9 @@ $sanitize = function($value) {
     $value = strip_tags($value);
     $value = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $value);
     $value = preg_replace('/[\x{0000}-\x{001F}]/u', '', $value);
+    if (preg_match('/^[=+\-@]/', $value)) {
+        $value = "'" . $value;
+    }
     return $value;
 };
 

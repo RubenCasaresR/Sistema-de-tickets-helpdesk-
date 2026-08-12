@@ -2,6 +2,21 @@
     RewriteEngine On
     RewriteBase /
 
+    # ── Bloques de seguridad ──
+    # Archivos sensibles: nunca deben servirse por HTTP
+    RewriteRule ^\.env - [F,L]
+    RewriteRule ^\.git/ - [F,L]
+    RewriteRule ^\.htaccess$ - [F,L]
+
+    # Scripts de mantenimiento: solo por CLI, no por web
+    RewriteRule ^migrate\.php$ - [F,L]
+    RewriteRule ^cron_evaluar_sla\.php$ - [F,L]
+
+    # Archivos de configuración / dependencias / artefactos
+    RewriteRule ^composer\.(json|lock)$ - [F,L]
+    RewriteRule ^package(-lock)?\.json$ - [F,L]
+    RewriteRule ^(sql|logs|cache|helpdesk_storage)/ - [F,L]
+
     # Si el archivo o carpeta existe físicamente en el servidor, lo muestra
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d

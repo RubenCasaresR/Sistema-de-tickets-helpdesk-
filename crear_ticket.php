@@ -306,7 +306,14 @@ document.addEventListener('DOMContentLoaded', function() {
                         data.articulos.forEach(function(art) {
                             var item = document.createElement('div');
                             item.className = 'kb-result-item';
-                            item.innerHTML = '<div class="kb-result-title">' + art.titulo + '</div><div class="kb-result-excerpt">' + art.excerpt + '...</div>';
+                            var title = document.createElement('div');
+                            title.className = 'kb-result-title';
+                            title.textContent = art.titulo;
+                            var excerpt = document.createElement('div');
+                            excerpt.className = 'kb-result-excerpt';
+                            excerpt.textContent = art.excerpt + '...';
+                            item.appendChild(title);
+                            item.appendChild(excerpt);
                             kbResults.appendChild(item);
                         });
                         kbResults.style.display = 'flex';

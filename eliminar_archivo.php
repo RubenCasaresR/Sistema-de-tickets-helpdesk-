@@ -78,7 +78,7 @@ try {
     $del->execute([':id' => $file_id]);
 
     $ticket_id = (int) $archivo['ticket_id'];
-    $path = __DIR__ . '/uploads/tickets/' . $ticket_id . '/' . basename($archivo['nombre_archivo']);
+    $path = UPLOAD_PATH . '/tickets/' . $ticket_id . '/' . basename($archivo['nombre_archivo']);
     if (file_exists($path)) {
         @unlink($path);
     }

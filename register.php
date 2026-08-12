@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/auth_check.php';
 
 if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
     if ($_SESSION['rol'] === 'cliente') {
@@ -10,7 +10,6 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
     exit;
 }
 
-require_once __DIR__ . '/includes/auth_check.php';
 require_once __DIR__ . '/conexion.php';
 
 $error   = '';
@@ -19,7 +18,9 @@ $nombre  = '';
 $email   = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!validarTokenCSRF($_POST['csrf_token'] ?? '')) {
+    if (!verificarRateLimit('register', $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 5, 60)) {
+        $error = 'Demasiados intentos. Intenta de nuevo en una hora.';
+    } elseif (!validarTokenCSRF($_POST['csrf_token'] ?? '')) {
         $error = 'Token de seguridad invalido.';
     } else {
         $nombre  = trim($_POST['nombre'] ?? '');

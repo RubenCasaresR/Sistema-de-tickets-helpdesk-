@@ -54,7 +54,7 @@ if (count($tickets) > 0) {
         SELECT ct.*, u.nombre, u.rol
         FROM comentarios_ticket ct
         JOIN usuarios u ON u.id = ct.usuario_id
-        WHERE ct.ticket_id IN ($placeholders)
+        WHERE ct.ticket_id IN ($placeholders) AND ct.es_interna = 0
         ORDER BY ct.ticket_id, ct.fecha ASC
     ");
     $comStmt->execute($ids);

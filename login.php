@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/auth_check.php';
 
 // Si ya esta logueado, redirigir segun rol
 if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
@@ -7,7 +7,6 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
     exit;
 }
 
-require_once __DIR__ . '/includes/auth_check.php';
 require_once __DIR__ . '/conexion.php';
 
 $error = '';
@@ -17,7 +16,9 @@ if (isset($_GET['expired'])) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!verificarRateLimit('login', $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 10, 15)) {
+    if (!validarTokenCSRF($_POST['csrf_token'] ?? '')) {
+        $error = 'Token de seguridad invalido.';
+    } elseif (!verificarRateLimit('login', $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 10, 15)) {
         $error = 'Demasiados intentos. Intenta de nuevo en 15 minutos.';
     } else {
         $email    = trim($_POST['email'] ?? '');
@@ -83,6 +84,7 @@ function redirigirPorRol(string $rol): void
     }
 }
 $page_title = 'Iniciar Sesion';
+$csrf_token = generarTokenCSRF();
 ?>
 <?php require_once __DIR__ . '/includes/header.php'; ?>
 
@@ -99,6 +101,7 @@ $page_title = 'Iniciar Sesion';
             <?php endif; ?>
 
         <form method="post" action="">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
             <div class="form-group">
                 <label for="email">Correo electronico</label>
                 <input type="email" id="email" name="email" class="form-control" placeholder="tu@correo.com" required autocomplete="email">

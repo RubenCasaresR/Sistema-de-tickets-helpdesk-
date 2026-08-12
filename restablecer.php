@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/auth_check.php';
 require_once __DIR__ . '/conexion.php';
 require_once __DIR__ . '/includes/auth_check.php';
 
@@ -55,6 +55,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $reset) {
                     ':id' => $reset['usuario_id'],
                 ]);
                 $pdo->prepare('UPDATE password_resets SET usado = 1 WHERE id = :id')->execute([':id' => $reset['id']]);
+
+                $pdo->prepare('UPDATE usuarios SET session_token = NULL WHERE id = :id')->execute([':id' => $reset['usuario_id']]);
 
                 $success = 'Contrasena actualizada correctamente. Ahora puedes iniciar sesion.';
                 $reset = null;
