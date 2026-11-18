@@ -8,10 +8,16 @@
 
 // ── Timezone ──
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_STRICT);
-date_default_timezone_set('America/Mexico_City');
+date_default_timezone_set('UTC');
 
 // ── Load .env ──
-$dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/..');
+// Nota: se agrega PutenvAdapter para que getenv() lea las variables en
+// produccion (phpdotenv por defecto solo puebla $_ENV/$_SERVER).
+$repository = Dotenv\Repository\RepositoryBuilder::createWithDefaultAdapters()
+    ->addAdapter(Dotenv\Repository\Adapter\PutenvAdapter::class)
+    ->immutable()
+    ->make();
+$dotenv = Dotenv\Dotenv::create($repository, __DIR__ . '/..');
 $dotenv->safeLoad();
 
 define('DB_HOST', getenv('DB_HOST') ?: 'localhost');

@@ -28,16 +28,27 @@ if (count($conditions) > 0) {
 }
 $sql .= ' ORDER BY t.fecha_creacion DESC';
 
+// Conteo total para informar truncamiento
+$countSql = 'SELECT COUNT(*) FROM tickets t JOIN usuarios c ON c.id = t.creador_id LEFT JOIN usuarios a ON a.id = t.asignado_id';
+if (count($conditions) > 0) {
+    $countSql .= ' WHERE ' . implode(' AND ', $conditions);
+}
+$countStmt = $pdo->prepare($countSql);
+$countStmt->execute($params);
+$total = (int) $countStmt->fetchColumn();
+
+$sql .= ' LIMIT 5000';
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $tickets = $stmt->fetchAll();
-
-if (count($tickets) > 5000) {
-    $tickets = array_slice($tickets, 0, 5000);
-}
+$truncado = $total > count($tickets);
 
 header('Content-Type: text/csv; charset=utf-8');
 header('Content-Disposition: attachment; filename="reporte_tickets_' . date('Y-m-d') . '.csv"');
+if ($truncado) {
+    header('X-Export-Truncated: true');
+    header('X-Export-Total: ' . $total);
+}
 
 $sanitize = function($value) {
     $value = strip_tags($value);
@@ -64,6 +75,10 @@ foreach ($tickets as $t) {
         $sanitize($t['fecha_creacion']),
         $sanitize($t['fecha_cierre'] ?? ''),
     ]);
+}
+
+if ($truncado) {
+    fputcsv($output, ['# Exportacion limitada a ' . count($tickets) . ' de ' . $total . ' resultados']);
 }
 
 fclose($output);

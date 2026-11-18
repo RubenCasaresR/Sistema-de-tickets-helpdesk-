@@ -32,6 +32,10 @@ if (strlen($busqueda_kb) >= 2) {
 
 // Si es solicitud AJAX de búsqueda KB, devolver JSON
 if (strlen($busqueda_kb) >= 2 && !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+    foreach ($articulos_kb as &$articulo_kb) {
+        $articulo_kb['excerpt'] = strip_tags($articulo_kb['excerpt']);
+    }
+    unset($articulo_kb);
     header('Content-Type: application/json');
     echo json_encode(['articulos' => $articulos_kb]);
     exit;
@@ -314,6 +318,11 @@ document.addEventListener('DOMContentLoaded', function() {
                             excerpt.textContent = art.excerpt + '...';
                             item.appendChild(title);
                             item.appendChild(excerpt);
+                            (function (id) {
+                                item.addEventListener('click', function () {
+                                    window.open(window.BASE_URL + '/ver_articulo.php?id=' + id, '_blank');
+                                });
+                            })(art.id);
                             kbResults.appendChild(item);
                         });
                         kbResults.style.display = 'flex';

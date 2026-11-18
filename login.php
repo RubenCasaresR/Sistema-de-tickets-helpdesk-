@@ -8,6 +8,13 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
 }
 
 require_once __DIR__ . '/conexion.php';
+require_once __DIR__ . '/includes/intranet_sso.php';
+
+// Puente SSO Fase 1: si viene de la intranet (?sso=token), entra sin password
+if (helpdeskTryIntranetSSO() && !empty($_SESSION['logged_in'])) {
+    redirigirPorRol($_SESSION['rol'] ?? '');
+    exit;
+}
 
 $error = '';
 $info = '';

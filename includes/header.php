@@ -9,7 +9,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-i
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= isset($page_title) ? htmlspecialchars($page_title) . ' — ' : '' ?>Helpdesk</title>
+    <title><?= isset($page_title) ? htmlspecialchars($page_title) . ' â€” ' : '' ?>Helpdesk</title>
     <link rel="icon" type="image/svg+xml" href="<?= url('assets/img/favicon.svg') ?>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,6 +18,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-i
     <link rel="stylesheet" href="<?= url('assets/css/style.css') ?>">
     <?php if (function_exists('generarTokenCSRF')): ?>
     <meta name="csrf-token" content="<?= htmlspecialchars(generarTokenCSRF()) ?>">
+    <meta name="user-id" content="<?= (int) ($_SESSION['usuario_id'] ?? 0) ?>">
     <?php endif; ?>
     <script>window.BASE_URL = '<?= BASE_URL ?>';</script>
 </head>
@@ -26,6 +27,8 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-i
 <header class="site-header" id="siteHeader">
     <div class="header-inner">
         <a href="<?= url('index.php') ?>" class="site-logo">Help<span>Desk</span></a>
+        <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Abrir menu" aria-expanded="false" aria-controls="mobileNav">&#9776;</button>
+        <div class="mobile-nav" id="mobileNav">
         <nav class="main-nav">
             <?php if ($_SESSION['rol'] === 'cliente'): ?>
                 <a href="<?= url('mis_tickets.php') ?>" class="<?= basename($_SERVER['PHP_SELF']) === 'mis_tickets.php' ? 'active' : '' ?>">Mis Tickets</a>
@@ -57,7 +60,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-i
             <?php endif; ?>
             <?php if ($_SESSION['rol'] === 'admin'): ?>
                 <div class="nav-dropdown" id="adminDropdown">
-                    <button class="nav-dropdown-btn" id="adminDropdownBtn">Admin ▾</button>
+                    <button class="nav-dropdown-btn" id="adminDropdownBtn">Admin â–¾</button>
                     <div class="nav-dropdown-menu" id="adminDropdownMenu">
                         <a href="<?= url('admin/usuarios.php') ?>" class="<?= basename($_SERVER['PHP_SELF']) === 'usuarios.php' || basename($_SERVER['PHP_SELF']) === 'usuario_editar.php' ? 'active' : '' ?>">Usuarios</a>
                         <a href="<?= url('admin/categorias.php') ?>" class="<?= basename($_SERVER['PHP_SELF']) === 'categorias.php' ? 'active' : '' ?>">Categorias</a>
@@ -141,8 +144,10 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-i
             <a href="<?= url('perfil.php') ?>" class="user-name"><?= htmlspecialchars($_SESSION['nombre'] ?? '') ?></a>
             <a href="<?= url('logout.php') ?>" class="btn btn-outline btn-sm">Salir</a>
         </div>
+        </div>
     </div>
 </header>
 <?php endif; ?>
 <div class="toast-container" id="toastContainer"></div>
 <main class="page-wrapper">
+

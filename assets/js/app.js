@@ -156,9 +156,35 @@
                 quill.root.innerHTML = existingContent;
             }
 
-            // Restore draft
-            var draftKey = 'draft_' + targetName;
-            var draft = localStorage.getItem(draftKey);
+            // Restore draft (aislado por usuario, formulario y ticket)
+            var userMeta = document.querySelector('meta[name="user-id"]');
+            var userId = userMeta ? (userMeta.getAttribute('content') || '0') : '0';
+            var formEl = el.closest('form');
+            var formId = formEl && formEl.id ? formEl.id : 'form';
+            var ticketInput = formEl ? formEl.querySelector('input[name="ticket_id"]') : null;
+            var ticketId = ticketInput ? (ticketInput.value || '0') : '0';
+            if (ticketId === '0') {
+                var m = window.location.search.match(/[?&]id=(\\d+)/);
+                if (m) ticketId = m[1];
+            }
+            var draftKey = 'draft_' + userId + '_' + formId + '_' + ticketId + '_' + targetName;
+            el.setAttribute('data-draft-key', draftKey);
+
+            var rawDraft = null;
+            try { rawDraft = localStorage.getItem(draftKey); } catch (e) { rawDraft = null; }
+            var draft = '';
+            if (rawDraft) {
+                try {
+                    var parsed = JSON.parse(rawDraft);
+                    if (parsed && parsed.exp && Date.now() > parsed.exp) {
+                        localStorage.removeItem(draftKey);
+                    } else if (parsed && typeof parsed.v === 'string') {
+                        draft = parsed.v;
+                    }
+                } catch (e) {
+                    draft = rawDraft;
+                }
+            }
             if (draft && !existingContent) {
                 quill.root.innerHTML = draft;
             }
@@ -174,9 +200,11 @@
                 if (debounceTimer) clearTimeout(debounceTimer);
                 debounceTimer = setTimeout(function () {
                     if (html !== '<p><br></p>' && html !== '') {
-                        localStorage.setItem(draftKey, html);
+                        try {
+                            localStorage.setItem(draftKey, JSON.stringify({ v: html, exp: Date.now() + 86400000 }));
+                        } catch (e) {}
                     } else {
-                        localStorage.removeItem(draftKey);
+                        try { localStorage.removeItem(draftKey); } catch (e) {}
                     }
                 }, 800);
             });
@@ -203,7 +231,21 @@
     // ---------- Autoguardado (textareas no-Quill) ----------
     function setupTextareaAutosave(textarea, key) {
         if (!textarea) return;
-        var draft = localStorage.getItem(key);
+        var raw = null;
+        try { raw = localStorage.getItem(key); } catch (e) { raw = null; }
+        var draft = '';
+        if (raw) {
+            try {
+                var parsed = JSON.parse(raw);
+                if (parsed && parsed.exp && Date.now() > parsed.exp) {
+                    localStorage.removeItem(key);
+                } else if (parsed && typeof parsed.v === 'string') {
+                    draft = parsed.v;
+                }
+            } catch (e) {
+                draft = raw;
+            }
+        }
         if (draft && !textarea.value) {
             textarea.value = draft;
         }
@@ -212,9 +254,11 @@
             if (debounceTimer) clearTimeout(debounceTimer);
             debounceTimer = setTimeout(function () {
                 if (textarea.value.trim() !== '') {
-                    localStorage.setItem(key, textarea.value);
+                    try {
+                        localStorage.setItem(key, JSON.stringify({ v: textarea.value, exp: Date.now() + 86400000 }));
+                    } catch (e) {}
                 } else {
-                    localStorage.removeItem(key);
+                    try { localStorage.removeItem(key); } catch (e) {}
                 }
             }, 800);
         });
@@ -228,7 +272,14 @@
     initQuill();
 
     // Autoguardado for regular inputs
-    setupTextareaAutosave(document.getElementById('titulo'), 'draft_titulo');
+    (function () {
+        var userMeta = document.querySelector('meta[name="user-id"]');
+        var uid = userMeta ? (userMeta.getAttribute('content') || '0') : '0';
+        var tid = '0';
+        var m = window.location.search.match(/[?&]id=(\\d+)/);
+        if (m) tid = m[1];
+        setupTextareaAutosave(document.getElementById('titulo'), 'draft_' + uid + '_titulo_' + tid);
+    })();
 
     // Sync Quill before any form submission
     document.addEventListener('submit', function (e) {
@@ -268,7 +319,9 @@
                 if (container) {
                     container.innerHTML = html;
                     initQuill(container);
-                    clearDraft('draft_mensaje');
+                    var qe = container.querySelector('.quill-editor');
+                    var dk = qe ? qe.getAttribute('data-draft-key') : null;
+                    if (dk) clearDraft(dk);
                 }
                 btn.disabled = false;
                 btn.textContent = 'Registrar Avance';
@@ -306,6 +359,11 @@
             new Sortable(container, {
                 group: 'tickets',
                 animation: 200,
+                touchStartThreshold: 5,
+                delay: 150,
+                delayOnTouchOnly: true,
+                fallbackOnBody: true,
+                fallbackTolerance: 3,
                 ghostClass: 'kanban-card-ghost',
                 chosenClass: 'kanban-card-chosen',
                 onMove: function (evt) {
@@ -416,9 +474,18 @@
     if (successAlert) {
         var forms = document.querySelectorAll('form');
         if (forms.length > 0) {
-            clearDraft('draft_titulo');
-            clearDraft('draft_descripcion');
-            clearDraft('draft_mensaje');
+            var userMeta = document.querySelector('meta[name="user-id"]');
+            var uid = userMeta ? (userMeta.getAttribute('content') || '0') : '0';
+            var keysToRemove = [];
+            try {
+                for (var i = 0; i < localStorage.length; i++) {
+                    var k = localStorage.key(i);
+                    if (k && k.indexOf('draft_' + uid + '_') === 0) {
+                        keysToRemove.push(k);
+                    }
+                }
+                keysToRemove.forEach(function (k) { localStorage.removeItem(k); });
+            } catch (e) {}
         }
     }
 
@@ -568,6 +635,11 @@
             new Sortable(container, {
                 group: 'tasks',
                 animation: 200,
+                touchStartThreshold: 5,
+                delay: 150,
+                delayOnTouchOnly: true,
+                fallbackOnBody: true,
+                fallbackTolerance: 3,
                 ghostClass: 'kanban-card-ghost',
                 chosenClass: 'kanban-card-chosen',
                 onEnd: function (evt) {
@@ -753,6 +825,87 @@
         }
     }
 
+    // ---------- Mobile Menu ----------
+    var mobileMenuBtn = document.getElementById('mobileMenuBtn');
+    var mobileNav = document.getElementById('mobileNav');
+    if (mobileMenuBtn && mobileNav) {
+        mobileMenuBtn.addEventListener('click', function () {
+            var open = mobileNav.classList.toggle('open');
+            mobileMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            mobileMenuBtn.textContent = open ? '\u2715' : '\u2630';
+        });
+        document.addEventListener('click', function (e) {
+            if (!mobileNav.classList.contains('open')) return;
+            if (mobileNav.contains(e.target) || mobileMenuBtn.contains(e.target)) return;
+            mobileNav.classList.remove('open');
+            mobileMenuBtn.setAttribute('aria-expanded', 'false');
+            mobileMenuBtn.textContent = '\u2630';
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && mobileNav.classList.contains('open')) {
+                mobileNav.classList.remove('open');
+                mobileMenuBtn.setAttribute('aria-expanded', 'false');
+                mobileMenuBtn.textContent = '\u2630';
+                mobileMenuBtn.focus();
+            }
+        });
+    }
+
+    // ---------- Filter persistence & keyboard shortcuts ----------
+    (function () {
+        var buscador = document.getElementById('buscadorTickets');
+        if (buscador) {
+            var userMeta = document.querySelector('meta[name="user-id"]');
+            var uid = userMeta ? (userMeta.getAttribute('content') || '0') : '0';
+            var key = 'filters_' + uid + '_' + location.pathname;
+            var params = new URLSearchParams(location.search);
+            var hasParams = params.toString() !== '';
+
+            if (!hasParams) {
+                try {
+                    var saved = JSON.parse(localStorage.getItem(key) || 'null');
+                    if (saved && typeof saved === 'object') {
+                        var url = new URL(location.href);
+                        if (saved.estado) url.searchParams.set('estado', saved.estado);
+                        if (saved.prioridad) url.searchParams.set('prioridad', saved.prioridad);
+                        if (saved.categoria_id) url.searchParams.set('categoria_id', saved.categoria_id);
+                        if (saved.q) url.searchParams.set('q', saved.q);
+                        if (url.search !== location.search) {
+                            location.replace(url.toString());
+                            return;
+                        }
+                    }
+                } catch (e) {}
+            } else {
+                try {
+                    var data = {
+                        estado: params.get('estado') || '',
+                        prioridad: params.get('prioridad') || '',
+                        categoria_id: params.get('categoria_id') || '',
+                        q: params.get('q') || ''
+                    };
+                    localStorage.setItem(key, JSON.stringify(data));
+                } catch (e) {}
+            }
+        }
+
+        document.addEventListener('keydown', function (e) {
+            var buscador = document.getElementById('buscadorTickets');
+            if (buscador && (e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+                e.preventDefault();
+                buscador.focus();
+            }
+            if (e.key === 'n' || e.key === 'N') {
+                var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+                if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+                    if (window.BASE_URL) {
+                        window.location.href = window.BASE_URL + '/crear_ticket.php';
+                    }
+                }
+            }
+        });
+    })();
+
     // ---------- Task Manager: Active nav for tareas pages ----------
     var currentPath = window.location.pathname;
     if (currentPath.indexOf('/tareas') !== -1 || currentPath.indexOf('/tarea_') !== -1) {
@@ -784,6 +937,7 @@
             var filtroEstado = urlParams.get('estado') || '';
             var filtroPrioridad = urlParams.get('prioridad') || '';
             var filtroCategoria = urlParams.get('categoria_id') || '';
+            var filtroQ = urlParams.get('q') || '';
 
             var sentinel = document.createElement('div');
             sentinel.className = 'scroll-sentinel';
@@ -797,7 +951,8 @@
                         '&offset=' + offset + '&limit=10' +
                         '&filtro_estado=' + encodeURIComponent(filtroEstado) +
                         '&filtro_prioridad=' + encodeURIComponent(filtroPrioridad) +
-                        '&filtro_categoria=' + encodeURIComponent(filtroCategoria);
+                        '&filtro_categoria=' + encodeURIComponent(filtroCategoria) +
+                        '&filtro_q=' + encodeURIComponent(filtroQ);
 
                     fetch(window.BASE_URL + '/ajax_kanban_cargar.php?' + params)
                         .then(function (r) { return r.json(); })

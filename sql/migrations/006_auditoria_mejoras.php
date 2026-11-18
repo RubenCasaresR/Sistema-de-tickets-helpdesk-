@@ -1,6 +1,6 @@
 <?php
 /**
- * Migration 006: Auditoría de Mejoras (Jun 2026)
+ * Migration 006: AuditorÃ­a de Mejoras (Jun 2026)
  * Run via: php migrate.php
  *
  * This migration is a PHP file because it contains multi-statement
@@ -11,7 +11,7 @@ $pdo = obtenerConexion();
 
 $statements = [];
 
-// 1. Índices faltantes
+// 1. Ãndices faltantes
 $statements[] = "CREATE INDEX IF NOT EXISTS idx_tareas_ticket_id ON tareas(ticket_id)";
 $statements[] = "CREATE INDEX IF NOT EXISTS idx_tickets_estado_prioridad ON tickets(estado, prioridad)";
 $statements[] = "CREATE INDEX IF NOT EXISTS idx_tickets_fecha_creacion ON tickets(fecha_creacion)";
@@ -28,7 +28,7 @@ $statements[] = "
 ";
 $statements[] = "INSERT IGNORE INTO folio_sequence (last_id) SELECT COALESCE(MAX(id), 0) FROM tickets";
 
-// 3. Trigger para folios automáticos (BEFORE INSERT)
+// 3. Trigger para folios automÃ¡ticos (BEFORE INSERT)
 $statements[] = "DROP TRIGGER IF EXISTS trg_tickets_before_insert";
 $statements[] = "
     CREATE TRIGGER trg_tickets_before_insert
@@ -38,7 +38,7 @@ $statements[] = "
         DECLARE next_id INT UNSIGNED;
         UPDATE folio_sequence SET last_id = LAST_INSERT_ID(last_id + 1);
         SET next_id = LAST_INSERT_ID();
-        SET NEW.folio = CONCAT('TCK-', LPAD(CAST(next_id AS CHAR), 5, '0'));
+        SET NEW.folio = CONCAT('TCK-', next_id);
     END
 ";
 
@@ -54,7 +54,7 @@ $statements[] = "
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 ";
 
-// 5. Tabla de políticas SLA
+// 5. Tabla de polÃ­ticas SLA
 $statements[] = "
     CREATE TABLE IF NOT EXISTS sla_politicas (
         id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -77,8 +77,10 @@ $columns = [
     "ALTER TABLE tickets ADD COLUMN IF NOT EXISTS sla_vencio_respuesta TINYINT(1) NOT NULL DEFAULT 0",
     "ALTER TABLE tickets ADD COLUMN IF NOT EXISTS sla_vencio_resolucion TINYINT(1) NOT NULL DEFAULT 0",
     "ALTER TABLE tickets ADD COLUMN IF NOT EXISTS primera_respuesta_at DATETIME DEFAULT NULL",
+    "ALTER TABLE tickets ADD COLUMN IF NOT EXISTS fecha_resolucion DATETIME DEFAULT NULL",
 ];
 $statements = array_merge($statements, $columns);
+$statements[] = "ALTER TABLE tickets MODIFY COLUMN folio VARCHAR(20) NOT NULL";
 
 // 6. Tabla de respuestas predefinidas
 $statements[] = "
@@ -100,7 +102,7 @@ $statements[] = "
     ('Ticket cerrado por inactividad', '<p>Debido a la falta de respuesta, procederemos a cerrar este ticket. Si requiere ayuda adicional, no dude en abrir un nuevo ticket.</p>', 'general')
 ";
 
-// 7. Tabla de artículos de base de conocimientos
+// 7. Tabla de artÃ­culos de base de conocimientos
 $statements[] = "
     CREATE TABLE IF NOT EXISTS articulos_base (
         id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -136,7 +138,7 @@ $statements[] = "
 ";
 $statements[] = "ALTER TABLE comentarios_ticket ADD COLUMN IF NOT EXISTS es_split_origen TINYINT(1) NOT NULL DEFAULT 0";
 
-// ── Ejecutar todas las sentencias ──
+// â”€â”€ Ejecutar todas las sentencias â”€â”€
 $count = 0;
 foreach ($statements as $sql) {
     $sql = trim($sql);
@@ -160,3 +162,4 @@ foreach ($statements as $sql) {
 }
 
 echo "OK - Applied {$count} database changes.\n";
+

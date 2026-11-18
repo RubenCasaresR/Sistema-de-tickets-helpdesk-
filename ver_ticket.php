@@ -57,25 +57,13 @@ if ($is_staff && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']
         if ($nuevo_estado === 'cerrado' && !$is_admin) {
             $error = 'Solo administradores pueden cerrar tickets.';
         } elseif (in_array($nuevo_estado, ['abierto', 'en_progreso', 'resuelto', 'cerrado'], true)) {
-            $fecha_cierre = $nuevo_estado === 'cerrado' ? date('Y-m-d H:i:s') : null;
-            $upd = $pdo->prepare('UPDATE tickets SET estado = :estado, fecha_cierre = :fecha_cierre WHERE id = :id');
-            $upd->execute([':estado' => $nuevo_estado, ':fecha_cierre' => $fecha_cierre, ':id' => $ticket_id]);
-
-            registrarHistorialTicket($pdo, $ticket_id, $_SESSION['usuario_id'], 'estado', "Estado cambiado a {$nuevo_estado}");
-
-            if (file_exists(__DIR__ . '/helpers/mailer.php')) {
-                require_once __DIR__ . '/helpers/mailer.php';
-                $destStmt = $pdo->prepare('SELECT email FROM usuarios WHERE id = :id');
-                $destStmt->execute([':id' => $ticket['creador_id']]);
-                $dest = $destStmt->fetch();
-                if ($dest) {
-                    notificarCambioEstado($ticket['folio'], $nuevo_estado, $dest['email'], $ticket_id);
-                }
+            $resultado = cambiarEstadoTicket($pdo, $ticket_id, $nuevo_estado, (int) $_SESSION['usuario_id']);
+            if ($resultado['success']) {
+                $_SESSION['success_message'] = 'Estado actualizado correctamente.';
+                redirect('ver_ticket.php?id=' . $ticket_id);
+                exit;
             }
-
-            $_SESSION['success_message'] = 'Estado actualizado correctamente.';
-            redirect('ver_ticket.php?id=' . $ticket_id);
-            exit;
+            $error = $resultado['error'] ?? 'No se pudo actualizar el estado.';
         }
         $error = 'Estado invalido.';
     } elseif ($is_admin && $_POST['accion'] === 'asignar') {
@@ -125,7 +113,7 @@ if (!$is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']
         $error = 'El mensaje no puede estar vacio.';
     } else {
         $mensaje = sanitizarDescripcion($mensaje);
-        $es_interna = $is_staff ? ((int) ($_POST['es_interna'] ?? 0)) : 0;
+        $es_interna = normalizarEsInterna($_POST['es_interna'] ?? 0, $_SESSION['rol']);
 
         $ins = $pdo->prepare('INSERT INTO comentarios_ticket (ticket_id, usuario_id, mensaje, es_interna) VALUES (:ticket_id, :usuario_id, :mensaje, :es_interna)');
         $ins->execute([
@@ -141,8 +129,14 @@ if (!$is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']
             registrarHistorialTicket($pdo, $ticket_id, $_SESSION['usuario_id'], 'estado', 'Estado cambiado a en_progreso (staff comento)');
         }
 
+        // Registrar primera respuesta publica del staff para SLA
+        if ($is_staff && !$es_interna && empty($ticket['primera_respuesta_at'])) {
+            $pdo->prepare('UPDATE tickets SET primera_respuesta_at = :fecha WHERE id = :id AND primera_respuesta_at IS NULL')
+                ->execute([':fecha' => date('Y-m-d H:i:s'), ':id' => $ticket_id]);
+        }
+
         // Notificar por correo
-        if (file_exists(__DIR__ . '/helpers/mailer.php')) {
+        if (!$es_interna && file_exists(__DIR__ . '/helpers/mailer.php')) {
             require_once __DIR__ . '/helpers/mailer.php';
             $autor = $_SESSION['nombre'] ?? 'Usuario';
             if ($is_staff) {
@@ -191,6 +185,54 @@ try {
 
 // Si es AJAX y se envio un comentario, devolver solo el HTML del contenedor de comentarios
 if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']) && $_POST['accion'] === 'comentar') {
+    $csrf_token = $_POST['csrf_token'] ?? '';
+    $mensaje    = trim($_POST['mensaje'] ?? '');
+
+    if (validarTokenCSRF($csrf_token) && trim(strip_tags($mensaje)) !== '') {
+        $mensaje = sanitizarDescripcion($mensaje);
+        $es_interna = normalizarEsInterna($_POST['es_interna'] ?? 0, $_SESSION['rol']);
+
+        $ins = $pdo->prepare('INSERT INTO comentarios_ticket (ticket_id, usuario_id, mensaje, es_interna) VALUES (:ticket_id, :usuario_id, :mensaje, :es_interna)');
+        $ins->execute([
+            ':ticket_id'   => $ticket_id,
+            ':usuario_id'  => $_SESSION['usuario_id'],
+            ':mensaje'     => $mensaje,
+            ':es_interna'  => $es_interna,
+        ]);
+
+        if ($is_staff && $ticket['estado'] === 'abierto') {
+            $pdo->prepare('UPDATE tickets SET estado = \'en_progreso\' WHERE id = :id')->execute([':id' => $ticket_id]);
+            registrarHistorialTicket($pdo, $ticket_id, $_SESSION['usuario_id'], 'estado', 'Estado cambiado a en_progreso (staff comento)');
+        }
+
+        if ($is_staff && !$es_interna && empty($ticket['primera_respuesta_at'])) {
+            $pdo->prepare('UPDATE tickets SET primera_respuesta_at = :fecha WHERE id = :id AND primera_respuesta_at IS NULL')
+                ->execute([':fecha' => date('Y-m-d H:i:s'), ':id' => $ticket_id]);
+        }
+
+        if (!$es_interna && file_exists(__DIR__ . '/helpers/mailer.php')) {
+            require_once __DIR__ . '/helpers/mailer.php';
+            $autor = $_SESSION['nombre'] ?? 'Usuario';
+            if ($is_staff) {
+                $destStmt = $pdo->prepare('SELECT email FROM usuarios WHERE id = :id');
+                $destStmt->execute([':id' => $ticket['creador_id']]);
+                $dest = $destStmt->fetch();
+                if ($dest) {
+                    notificarComentario($pdo, $ticket_id, $ticket['folio'], $autor, $mensaje, $dest['email']);
+                }
+            } else {
+                if ($ticket['asignado_id']) {
+                    $destStmt = $pdo->prepare('SELECT email FROM usuarios WHERE id = :id');
+                    $destStmt->execute([':id' => $ticket['asignado_id']]);
+                    $dest = $destStmt->fetch();
+                    if ($dest) {
+                        notificarComentario($pdo, $ticket_id, $ticket['folio'], $autor, $mensaje, $dest['email']);
+                    }
+                }
+            }
+        }
+    }
+
     // Re-fetch ticket
     $stmt->execute([':id' => $ticket_id]);
     $ticket = $stmt->fetch();
@@ -202,7 +244,7 @@ if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])
     // Generate fresh CSRF token
     $csrf_token = generarTokenCSRF();
     ?>
-    <div class="comment-thread">
+    <div class="comment-thread" data-last-id="<?= !empty($comentarios) ? (int) end($comentarios)['id'] : 0 ?>">
         <?php if (count($comentarios) === 0): ?>
             <p class="text-muted">No hay avances registrados aun.</p>
         <?php else: ?>
@@ -487,7 +529,7 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
                 <?php if (count($comentarios) === 0): ?>
 <p class="text-muted">No hay avances registrados aun.</p>
                 <?php else: ?>
-                    <div class="comment-thread">
+                    <div class="comment-thread" data-last-id="<?= !empty($comentarios) ? (int) end($comentarios)['id'] : 0 ?>">
                         <?php foreach ($comentarios as $com): ?>
                             <div class="comment<?= (int) $com['usuario_id'] === (int) $ticket['asignado_id'] ? ' assigned' : '' ?><?= !empty($com['es_interna']) ? ' is-interna' : '' ?>">
                                 <div class="comment-avatar <?= $com['rol'] === 'admin' ? 'admin' : ($com['rol'] === 'soporte' ? 'staff' : '') ?>">
@@ -830,32 +872,36 @@ document.addEventListener('DOMContentLoaded', function() {
     // ── Polling en Tiempo Real ──
     <?php if ($is_staff): ?>
     (function() {
-        var lastCommentDate = '';
-        var lastCommentEl = document.querySelector('.comment-thread .comment:last-child .comment-date');
-        if (lastCommentEl) {
-            lastCommentDate = lastCommentEl.textContent.trim();
-        }
-
-        var lastComments = document.querySelectorAll('.comment-thread .comment');
         var lastId = 0;
-        if (lastComments.length > 0) {
-            var last = lastComments[lastComments.length - 1];
-            var splitBtn = last.querySelector('.split-ticket-btn');
-            if (splitBtn) lastId = parseInt(splitBtn.getAttribute('data-comentario-id')) || 0;
+        var commentEls = document.querySelectorAll('.comment-thread .comment .split-ticket-btn');
+        if (commentEls.length > 0) {
+            lastId = parseInt(commentEls[commentEls.length - 1].getAttribute('data-comentario-id')) || 0;
+        }
+        // Fallback: parse last comment id from data attribute if present
+        var threadEl = document.querySelector('.comment-thread');
+        if (threadEl && threadEl.getAttribute('data-last-id')) {
+            lastId = parseInt(threadEl.getAttribute('data-last-id')) || lastId;
         }
 
+        var polling = false;
         setInterval(function() {
-            var url = window.BASE_URL + '/ajax_ticket_polling.php?id=' + ticketId;
-            if (lastCommentDate) url += '&since=' + encodeURIComponent(lastCommentDate);
+            if (polling) return;
+            polling = true;
+            var url = window.BASE_URL + '/ajax_ticket_polling.php?id=' + ticketId + '&since_id=' + lastId;
 
             fetch(url)
-                .then(function(r) { return r.json(); })
+                .then(function(r) {
+                    if (r.status === 401) {
+                        window.location.href = window.BASE_URL + '/login.php?expired=1';
+                        throw new Error('expired');
+                    }
+                    return r.json();
+                })
                 .then(function(data) {
                     if (data.comments && data.comments.length > 0) {
                         var thread = document.querySelector('.comment-thread');
                         if (thread) {
                             data.comments.forEach(function(com) {
-                                // Avoid duplicates
                                 if (com.id <= lastId) return;
                                 var temp = document.createElement('div');
                                 temp.innerHTML = com.html;
@@ -864,12 +910,12 @@ document.addEventListener('DOMContentLoaded', function() {
                                     thread.appendChild(newComment);
                                 }
                                 lastId = com.id;
-                                lastCommentDate = com.fecha;
                             });
                         }
                     }
                 })
-                .catch(function() {});
+                .catch(function() {})
+                .finally(function() { polling = false; });
         }, 10000);
     })();
     <?php endif; ?>

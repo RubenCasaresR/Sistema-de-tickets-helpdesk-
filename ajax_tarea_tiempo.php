@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 require_once __DIR__ . '/includes/auth_check.php';
 require_once __DIR__ . '/conexion.php';
 require_once __DIR__ . '/tareas_helper.php';

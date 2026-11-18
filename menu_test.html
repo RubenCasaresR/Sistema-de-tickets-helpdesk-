@@ -1,0 +1,27 @@
+﻿<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><title>TestMenu</title>
+<link rel="stylesheet" href="/helpdesk/assets/css/style.css">
+</head><body>
+<header class="site-header" id="siteHeader">
+  <div class="header-inner">
+    <a href="#" class="site-logo">Help<span>Desk</span></a>
+    <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Abrir menu" aria-expanded="false" aria-controls="mobileNav">&#9776;</button>
+    <div class="mobile-nav" id="mobileNav">
+      <nav class="main-nav"><a href="#">Mis Tickets</a></nav>
+      <div class="header-actions"><a href="#" class="btn btn-outline btn-sm">Salir</a></div>
+    </div>
+  </div>
+</header>
+<script>window.BASE_URL='/helpdesk';</script>
+<script src="/helpdesk/assets/js/app.js"></script>
+<script>
+setTimeout(function(){
+  var btn=document.getElementById('mobileMenuBtn');
+  btn.click();
+  setTimeout(function(){
+    var nav=document.getElementById('mobileNav');
+    document.title='OPEN=' + nav.classList.contains('open') + ' DISPLAY=' + getComputedStyle(nav).display;
+  }, 200);
+}, 500);
+</script>
+</body></html>

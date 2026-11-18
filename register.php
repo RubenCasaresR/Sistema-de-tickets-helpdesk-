@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Todos los campos son obligatorios.';
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $error = 'El formato del correo electronico no es valido.';
-        } elseif (strlen($password) < 8) {
+        } elseif (!validarPoliticaPassword($password)) {
             $error = 'La contrasena debe tener al menos 8 caracteres.';
         } elseif ($password !== $confirmar) {
             $error = 'Las contrasenas no coinciden.';

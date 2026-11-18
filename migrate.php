@@ -7,6 +7,10 @@
  * then runs any SQL files in sql/migrations/ that haven't been applied yet.
  */
 
+if (php_sapi_name() !== 'cli') {
+    http_response_code(403);
+    exit('Forbidden');
+}
 require_once __DIR__ . '/conexion.php';
 
 $pdo = obtenerConexion();
@@ -19,6 +23,17 @@ $pdo->exec("
         applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 ");
+
+// Bootstrap completo para bases vacias
+try {
+    $pdo->query('SELECT 1 FROM usuarios LIMIT 1');
+} catch (PDOException $e) {
+    $baseSql = file_get_contents(__DIR__ . '/database.sql');
+    if ($baseSql !== false) {
+        $pdo->exec($baseSql);
+        echo "  BOOTSTRAP database.sql aplicado\n";
+    }
+}
 
 $applied = $pdo->query("SELECT filename FROM _migrations")->fetchAll(PDO::FETCH_COLUMN);
 

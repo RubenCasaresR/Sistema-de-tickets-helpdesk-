@@ -24,6 +24,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    // Verificar acceso al ticket
+    $tktStmt = $pdo->prepare('SELECT creador_id, asignado_id FROM tickets WHERE id = :id');
+    $tktStmt->execute([':id' => $ticket_id]);
+    $tkt = $tktStmt->fetch();
+    if (!$tkt) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'error' => 'Ticket no encontrado.']);
+        exit;
+    }
+    $rol = $_SESSION['rol'];
+    $uid = (int) $_SESSION['usuario_id'];
+    $tiene_acceso = $rol === 'admin' || $rol === 'soporte'
+        || (int) $tkt['creador_id'] === $uid
+        || (int) $tkt['asignado_id'] === $uid;
+    if (!$tiene_acceso) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Acceso denegado.']);
+        exit;
+    }
+
     // Actualizar o insertar ping
     $pdo->prepare('REPLACE INTO ticket_presencia (ticket_id, usuario_id, ultimo_ping) VALUES (:ticket_id, :usuario_id, NOW())')
         ->execute([':ticket_id' => $ticket_id, ':usuario_id' => $usuario_id]);
@@ -41,6 +61,26 @@ header('Content-Type: application/json');
 $ticket_id = (int) ($_GET['id'] ?? 0);
 if ($ticket_id <= 0) {
     http_response_code(400);
+    echo json_encode(['usuarios' => []]);
+    exit;
+}
+
+// Verificar acceso al ticket
+$tktStmt = $pdo->prepare('SELECT creador_id, asignado_id FROM tickets WHERE id = :id');
+$tktStmt->execute([':id' => $ticket_id]);
+$tkt = $tktStmt->fetch();
+if (!$tkt) {
+    http_response_code(404);
+    echo json_encode(['usuarios' => []]);
+    exit;
+}
+$rol = $_SESSION['rol'];
+$uid = (int) $_SESSION['usuario_id'];
+$tiene_acceso = $rol === 'admin' || $rol === 'soporte'
+    || (int) $tkt['creador_id'] === $uid
+    || (int) $tkt['asignado_id'] === $uid;
+if (!$tiene_acceso) {
+    http_response_code(403);
     echo json_encode(['usuarios' => []]);
     exit;
 }

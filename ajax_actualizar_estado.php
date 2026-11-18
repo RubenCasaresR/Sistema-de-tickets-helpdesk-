@@ -43,19 +43,14 @@ if ($estado === 'cerrado' && $_SESSION['rol'] !== 'admin') {
 
 try {
     $pdo = obtenerConexion();
-    $fecha_cierre = $estado === 'cerrado' ? date('Y-m-d H:i:s') : null;
-
-    $upd = $pdo->prepare('UPDATE tickets SET estado = :estado, fecha_cierre = :fecha_cierre WHERE id = :id');
-    $upd->execute([
-        ':estado'       => $estado,
-        ':fecha_cierre' => $fecha_cierre,
-        ':id'           => $ticket_id,
-    ]);
-
-    registrarHistorialTicket($pdo, $ticket_id, $_SESSION['usuario_id'], 'estado', "Estado cambiado a {$estado}");
-
-    echo json_encode(['success' => true]);
-} catch (PDOException $e) {
+    $resultado = cambiarEstadoTicket($pdo, $ticket_id, $estado, (int) $_SESSION['usuario_id']);
+    if ($resultado['success']) {
+        echo json_encode(['success' => true]);
+    } else {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => $resultado['error'] ?? 'No se pudo actualizar el estado.']);
+    }
+} catch (Throwable $e) {
     error_log('Error al actualizar estado via AJAX: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode(['success' => false, 'error' => 'Error interno del servidor.']);

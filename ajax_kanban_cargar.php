@@ -23,6 +23,7 @@ $params = [];
 $filtro_estado = $_GET['filtro_estado'] ?? '';
 $filtro_prioridad = $_GET['filtro_prioridad'] ?? '';
 $filtro_categoria = (int) ($_GET['filtro_categoria'] ?? 0);
+$filtro_q = trim($_GET['filtro_q'] ?? '');
 
 if ($filtro_estado !== '' && in_array($filtro_estado, ['abierto', 'en_progreso', 'resuelto', 'cerrado'], true)) {
     $conditions[] = 't.estado = :filtro_estado';
@@ -35,6 +36,13 @@ if ($filtro_prioridad !== '' && in_array($filtro_prioridad, ['baja', 'media', 'a
 if ($filtro_categoria > 0) {
     $conditions[] = 't.categoria_id = :filtro_categoria';
     $params[':filtro_categoria'] = $filtro_categoria;
+}
+if ($filtro_q !== '') {
+    $conditions[] = '(t.folio LIKE :q_folio OR t.titulo LIKE :q_titulo OR t.descripcion LIKE :q_desc OR c.nombre LIKE :q_creador)';
+    $params[':q_folio'] = '%' . $filtro_q . '%';
+    $params[':q_titulo'] = '%' . $filtro_q . '%';
+    $params[':q_desc'] = '%' . $filtro_q . '%';
+    $params[':q_creador'] = '%' . $filtro_q . '%';
 }
 
 $conditions[] = 't.estado = :estado';
@@ -63,7 +71,7 @@ $stmt->execute();
 $tickets = $stmt->fetchAll();
 
 // Check if there are more results
-$countSql = 'SELECT COUNT(*) FROM tickets t WHERE ' . implode(' AND ', $conditions);
+$countSql = 'SELECT COUNT(*) FROM tickets t JOIN usuarios c ON c.id = t.creador_id WHERE ' . implode(' AND ', $conditions);
 $countStmt = $pdo->prepare($countSql);
 foreach ($params as $k => $v) $countStmt->bindValue($k, $v);
 $countStmt->execute();

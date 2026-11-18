@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 if (session_status() === PHP_SESSION_NONE) {
     $cookiePath = defined('BASE_URL') && BASE_URL ? rtrim(BASE_URL, '/') . '/' : '/helpdesk/';
@@ -26,29 +26,100 @@ if (session_status() === PHP_SESSION_NONE) {
     }
 }
 
-function requiereAutenticacion(): void
+function esPeticionAjax(): bool
 {
-    if (!isset($_SESSION['logged_in']) || $_SESSION['logged_in'] !== true) {
-        redirect('login.php');
+    return !empty($_SERVER['HTTP_X_REQUESTED_WITH'])
+        && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+}
+
+function respuestaNoAutorizado(string $mensaje = 'Sesion expirada o no autorizada.'): never
+{
+    if (esPeticionAjax()) {
+        http_response_code(401);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['success' => false, 'error' => $mensaje]);
         exit;
     }
+    redirect('login.php?expired=1');
+    exit;
+}
 
-    if (isset($_SESSION['session_token']) && function_exists('obtenerConexion')) {
+function obtenerUsuarioVigente(?PDO $pdo = null, ?int $usuarioId = null, ?string $token = null): ?array
+{
+    if ($pdo === null) {
+        if (!function_exists('obtenerConexion')) {
+            return null;
+        }
         try {
             $pdo = obtenerConexion();
-            $stmt = $pdo->prepare('SELECT session_token FROM usuarios WHERE id = :id LIMIT 1');
-            $stmt->execute([':id' => $_SESSION['usuario_id']]);
-            $row = $stmt->fetch();
-            if ($row && $row['session_token'] !== null && $row['session_token'] !== $_SESSION['session_token']) {
-                $_SESSION = [];
-                session_destroy();
-                redirect('login.php?expired=1');
-                exit;
-            }
-        } catch (PDOException $e) {
-            error_log('Error verificando session_token: ' . $e->getMessage());
+        } catch (Throwable $e) {
+            error_log('Error obteniendo conexion para sesion: ' . $e->getMessage());
+            return null;
         }
     }
+
+    if ($usuarioId === null) {
+        $usuarioId = (int) ($_SESSION['usuario_id'] ?? 0);
+    }
+    if ($token === null) {
+        $token = $_SESSION['session_token'] ?? null;
+    }
+
+    if ($usuarioId <= 0 || !is_string($token) || $token === '') {
+        return null;
+    }
+
+    try {
+        $stmt = $pdo->prepare('SELECT id, nombre, email, rol, activo, session_token FROM usuarios WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $usuarioId]);
+        $usuario = $stmt->fetch();
+    } catch (PDOException $e) {
+        error_log('Error verificando sesion: ' . $e->getMessage());
+        return null;
+    }
+
+    if (!$usuario) {
+        return null;
+    }
+    if (empty($usuario['activo'])) {
+        return null;
+    }
+    if (!hash_equals((string) $usuario['session_token'], $token)) {
+        return null;
+    }
+
+    return $usuario;
+}
+
+function requiereAutenticacion(): void
+{
+    if (empty($_SESSION['logged_in']) || $_SESSION['logged_in'] !== true) {
+        respuestaNoAutorizado('Debes iniciar sesion.');
+    }
+
+    if (!function_exists('obtenerConexion')) {
+        respuestaNoAutorizado('No se pudo verificar la sesion.');
+    }
+
+    try {
+        $pdo = obtenerConexion();
+    } catch (Throwable $e) {
+        error_log('Error de conexion al verificar sesion: ' . $e->getMessage());
+        respuestaNoAutorizado('Error al verificar la sesion.');
+    }
+
+    $usuario = obtenerUsuarioVigente($pdo);
+    if ($usuario === null) {
+        $_SESSION = [];
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
+        respuestaNoAutorizado('Tu sesion ya no es valida.');
+    }
+
+    $_SESSION['nombre'] = $usuario['nombre'];
+    $_SESSION['email'] = $usuario['email'];
+    $_SESSION['rol'] = $usuario['rol'];
 }
 
 function requiereRol(array $roles): void
@@ -56,6 +127,12 @@ function requiereRol(array $roles): void
     requiereAutenticacion();
 
     if (!in_array($_SESSION['rol'] ?? '', $roles, true)) {
+        if (esPeticionAjax()) {
+            http_response_code(403);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => false, 'error' => 'No tienes permisos para esta accion.']);
+            exit;
+        }
         redirect('index.php');
     }
 }

@@ -36,7 +36,11 @@ if ($tarea_id <= 0 || !in_array($estado, ['pendiente', 'en_progreso', 'en_revisi
 }
 
 try {
-    $stmt = $pdo->prepare('UPDATE tareas SET estado = :estado' . ($estado === 'completada' ? ', fecha_completada = NOW()' : '') . ' WHERE id = :id');
+    if ($estado === 'completada') {
+        $stmt = $pdo->prepare('UPDATE tareas SET estado = :estado, fecha_completada = COALESCE(fecha_completada, NOW()) WHERE id = :id');
+    } else {
+        $stmt = $pdo->prepare('UPDATE tareas SET estado = :estado, fecha_completada = NULL WHERE id = :id');
+    }
     $stmt->execute([':estado' => $estado, ':id' => $tarea_id]);
     registrarHistorial($pdo, $tarea_id, $_SESSION['usuario_id'], 'estado', "Cambio estado a: {$estado}");
 

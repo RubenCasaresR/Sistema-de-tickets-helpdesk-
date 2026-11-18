@@ -1,6 +1,6 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteBase /
+    RewriteBase /helpdesk
 
     # ── Bloques de seguridad ──
     # Archivos sensibles: nunca deben servirse por HTTP
@@ -11,6 +11,10 @@
     # Scripts de mantenimiento: solo por CLI, no por web
     RewriteRule ^migrate\.php$ - [F,L]
     RewriteRule ^cron_evaluar_sla\.php$ - [F,L]
+    RewriteRule ^_tables\.php$ - [F,L]
+    RewriteRule \.bak$ - [F,L]
+    RewriteRule \.sql$ - [F,L]
+    RewriteRule ^(scripts)/ - [F,L]
 
     # Archivos de configuración / dependencias / artefactos
     RewriteRule ^composer\.(json|lock)$ - [F,L]

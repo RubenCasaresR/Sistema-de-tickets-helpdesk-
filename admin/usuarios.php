@@ -33,34 +33,33 @@ if ($hasActivo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aprobar
     $error = 'Token de seguridad invalido.';
 }
 
-// Eliminar usuario
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['eliminar_id'])) {
+// Desactivar usuario (baja logica)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['desactivar_id'])) {
     $csrf_token = $_POST['csrf_token'] ?? '';
-    $eliminar_id = (int) $_POST['eliminar_id'];
+    $desactivar_id = (int) $_POST['desactivar_id'];
 
     if (!validarTokenCSRF($csrf_token)) {
         $error = 'Token de seguridad invalido.';
-    } elseif ($eliminar_id === (int) $_SESSION['usuario_id']) {
-        $error = 'No puedes eliminarte a ti mismo.';
+    } elseif ($desactivar_id === (int) $_SESSION['usuario_id']) {
+        $error = 'No puedes desactivarte a ti mismo.';
     } else {
-        $check = $pdo->prepare('SELECT COUNT(*) FROM usuarios WHERE rol = \'admin\'');
-        $check->execute();
-        $totalAdmins = (int) $check->fetchColumn();
-
-        $stmt = $pdo->prepare('SELECT rol FROM usuarios WHERE id = :id');
-        $stmt->execute([':id' => $eliminar_id]);
+        $stmt = $pdo->prepare('SELECT rol, activo FROM usuarios WHERE id = :id');
+        $stmt->execute([':id' => $desactivar_id]);
         $target = $stmt->fetch();
 
-        if ($target && $target['rol'] === 'admin' && $totalAdmins <= 1) {
-            $error = 'No puedes eliminar al ultimo administrador.';
-        } elseif (!$target) {
+        if (!$target) {
             $error = 'Usuario no encontrado.';
         } else {
-            $del = $pdo->prepare('DELETE FROM usuarios WHERE id = :id');
-            $del->execute([':id' => $eliminar_id]);
-            $_SESSION['success_message'] = 'Usuario eliminado correctamente.';
-            redirect('admin/usuarios.php');
-            exit;
+            $adminActivoCount = (int) $pdo->query("SELECT COUNT(*) FROM usuarios WHERE rol = 'admin' AND activo = 1")->fetchColumn();
+            if ($target['rol'] === 'admin' && !empty($target['activo']) && $adminActivoCount <= 1) {
+                $error = 'No puedes desactivar al ultimo administrador activo.';
+            } else {
+                $pdo->prepare('UPDATE usuarios SET activo = 0, session_token = NULL WHERE id = :id')
+                    ->execute([':id' => $desactivar_id]);
+                $_SESSION['success_message'] = 'Usuario desactivado correctamente.';
+                redirect('admin/usuarios.php');
+                exit;
+            }
         }
     }
 }
@@ -132,10 +131,10 @@ $pendientes = $hasActivo ? count(array_filter($usuarios, fn($u) => empty($u['act
                             <?php endif; ?>
                             <a href="<?= url('admin/usuario_editar.php?id=' . (int) $u['id']) ?>" class="btn btn-outline btn-sm">Editar</a>
                             <?php if ((int) $u['id'] !== (int) $_SESSION['usuario_id']): ?>
-                            <form method="post" action="" onsubmit="return confirm('¿Eliminar a <?= htmlspecialchars($u['nombre'], ENT_QUOTES) ?>? ADVERTENCIA: se eliminaran permanentemente sus tickets, comentarios, historial y archivos. Esta accion no se puede deshacer.')" style="display:inline">
+                            <form method="post" action="" onsubmit="return confirm('Â¿Desactivar a <?= htmlspecialchars($u['nombre'], ENT_QUOTES) ?>? El usuario no podra iniciar sesion ni conservara sesiones activas. Sus tickets, comentarios e historial se conservaran.')" style="display:inline">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
-                                <input type="hidden" name="eliminar_id" value="<?= (int) $u['id'] ?>">
-                                <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
+                                <input type="hidden" name="desactivar_id" value="<?= (int) $u['id'] ?>">
+                                <button type="submit" class="btn btn-danger btn-sm">Desactivar</button>
                             </form>
                             <?php endif; ?>
                         </div>
@@ -148,3 +147,4 @@ $pendientes = $hasActivo ? count(array_filter($usuarios, fn($u) => empty($u['act
 </div>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
+

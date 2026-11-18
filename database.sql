@@ -1,4 +1,4 @@
-﻿
+
 -- ============================================================
 -- Sistema de Tickets Helpdesk
 -- Database: MySQL 8.0+
@@ -54,7 +54,7 @@ CREATE TABLE usuarios (
 -- ============================================================
 CREATE TABLE tickets (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    folio VARCHAR(10) NOT NULL UNIQUE,
+    folio VARCHAR(20) NOT NULL UNIQUE,
     titulo VARCHAR(255) NOT NULL,
     descripcion TEXT NOT NULL,
     estado ENUM('abierto', 'en_progreso', 'resuelto', 'cerrado') NOT NULL DEFAULT 'abierto',
@@ -136,13 +136,13 @@ CREATE TABLE password_resets (
 
 -- ============================================================
 -- SEEDERS — Datos de prueba
--- Passwords: 'password123' (hash generado con password_hash)
+-- Passwords: hash aleatorio generado en auditoria; cambiar antes de usar
 -- ============================================================
 
 INSERT INTO usuarios (nombre, email, password, rol, activo) VALUES
-('Admin Principal', 'admin@helpdesk.com', '$2y$12$macVqzDmUY7G25xkXsZ5c.ldVoR0e6crydpOInAPh49v5zd5XOHQm', 'admin', 1),
-('Soporte Técnico', 'soporte@helpdesk.com', '$2y$12$macVqzDmUY7G25xkXsZ5c.ldVoR0e6crydpOInAPh49v5zd5XOHQm', 'soporte', 1),
-('Cliente Demo', 'cliente@helpdesk.com', '$2y$12$macVqzDmUY7G25xkXsZ5c.ldVoR0e6crydpOInAPh49v5zd5XOHQm', 'cliente', 1);
+('Admin Principal', 'admin@helpdesk.com', '$2y$12$cD4WGKGUG7mYZWa39vLSBOHGn6yG4NxwAjcu2GcB2JXBs66gc5H9G', 'admin', 1),
+('Soporte Técnico', 'soporte@helpdesk.com', '$2y$12$cD4WGKGUG7mYZWa39vLSBOHGn6yG4NxwAjcu2GcB2JXBs66gc5H9G', 'soporte', 1),
+('Cliente Demo', 'cliente@helpdesk.com', '$2y$12$cD4WGKGUG7mYZWa39vLSBOHGn6yG4NxwAjcu2GcB2JXBs66gc5H9G', 'cliente', 1);
 
 INSERT INTO tickets (folio, titulo, descripcion, estado, prioridad, creador_id, asignado_id, fecha_creacion) VALUES
 ('TCK-00001', 'No puedo iniciar sesión en el sistema', 'Hola, desde esta mañana no logro acceder a mi cuenta. He intentado restablecer la contraseña pero no recibo el correo.', 'en_progreso', 'alta', 3, 2, '2026-05-30 09:15:00'),

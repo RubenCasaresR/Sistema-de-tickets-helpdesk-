@@ -11,6 +11,7 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
 $error   = '';
 $success = '';
 $token   = $_GET['token'] ?? '';
+$reset   = null;
 
 limpiarTokensExpirados();
 
@@ -43,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $reset) {
         $password = $_POST['password'] ?? '';
         $confirmar = $_POST['password_confirmar'] ?? '';
 
-        if (strlen($password) < 8) {
+        if (!validarPoliticaPassword($password)) {
             $error = 'La contrasena debe tener al menos 8 caracteres.';
         } elseif ($password !== $confirmar) {
             $error = 'Las contrasenas no coinciden.';

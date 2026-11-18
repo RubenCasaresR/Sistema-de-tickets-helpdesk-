@@ -93,10 +93,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 registrarHistorial($pdo, $tarea_id, $_SESSION['usuario_id'], 'actualizada', 'Tarea actualizada');
 
-                if ($estado === 'completada' && empty($tarea['fecha_completada'])) {
-                    $pdo->prepare('UPDATE tareas SET fecha_completada = NOW() WHERE id = :id AND estado = :estado')
-                        ->execute([':id' => $tarea_id, ':estado' => 'completada']);
-                    registrarHistorial($pdo, $tarea_id, $_SESSION['usuario_id'], 'completada', 'Tarea marcada como completada');
+                if ($estado === 'completada') {
+                    $pdo->prepare('UPDATE tareas SET fecha_completada = COALESCE(fecha_completada, NOW()) WHERE id = :id')
+                        ->execute([':id' => $tarea_id]);
+                    if (empty($tarea['fecha_completada'])) {
+                        registrarHistorial($pdo, $tarea_id, $_SESSION['usuario_id'], 'completada', 'Tarea marcada como completada');
+                    }
+                } else {
+                    $pdo->prepare('UPDATE tareas SET fecha_completada = NULL WHERE id = :id')
+                        ->execute([':id' => $tarea_id]);
                 }
             } else {
                 $stmt = $pdo->prepare('
@@ -114,6 +119,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ':fecha_limite' => $fecha_limite ?: null,
                 ]);
                 $tarea_id = (int) $pdo->lastInsertId();
+                if ($estado === 'completada') {
+                    $pdo->prepare('UPDATE tareas SET fecha_completada = NOW() WHERE id = :id')->execute([':id' => $tarea_id]);
+                }
 
                 registrarHistorial($pdo, $tarea_id, $_SESSION['usuario_id'], 'creada', "Tarea \"{$titulo}\" creada");
             }

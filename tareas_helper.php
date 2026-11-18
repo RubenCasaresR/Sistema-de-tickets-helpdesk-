@@ -284,30 +284,40 @@ function obtenerTareasMes(PDO $pdo, int $anio, int $mes): array {
 }
 
 function sincronizarEstadoTicketDesdeTarea(PDO $pdo, int $ticket_id, int $usuario_id, string $estado_tarea): void {
-    $estado_ticket = null;
-    switch ($estado_tarea) {
-        case 'en_progreso':
-            $estado_ticket = 'en_progreso';
-            break;
-        case 'pendiente':
-            $estado_ticket = 'abierto';
-            break;
-        case 'completada':
-            $estado_ticket = 'resuelto';
-            break;
-    }
-    if ($estado_ticket === null) return;
+    if ($ticket_id <= 0) return;
 
     $stmt = $pdo->prepare('SELECT estado FROM tickets WHERE id = :id');
     $stmt->execute([':id' => $ticket_id]);
     $ticket = $stmt->fetch();
     if (!$ticket) return;
 
-    $upd = $pdo->prepare('UPDATE tickets SET estado = :estado WHERE id = :id');
-    $upd->execute([':estado' => $estado_ticket, ':id' => $ticket_id]);
+    // No reabrir ni degradar un ticket cerrado automaticamente.
+    if ($ticket['estado'] === 'cerrado') return;
 
-    if (function_exists('registrarHistorialTicket')) {
-        registrarHistorialTicket($pdo, $ticket_id, $usuario_id, 'estado', "Estado sincronizado a {$estado_ticket} desde tarea vinculada");
+    // Solo la finalizacion de una tarea puede resolver; nunca reabrir por tareas pendientes.
+    if ($estado_tarea !== 'completada') {
+        if ($estado_tarea === 'en_progreso' && $ticket['estado'] === 'abierto') {
+            $pdo->prepare('UPDATE tickets SET estado = :estado WHERE id = :id')
+                ->execute([':estado' => 'en_progreso', ':id' => $ticket_id]);
+            if (function_exists('registrarHistorialTicket')) {
+                registrarHistorialTicket($pdo, $ticket_id, $usuario_id, 'estado', 'Estado sincronizado a en_progreso desde tarea vinculada');
+            }
+        }
+        return;
+    }
+
+    // Verificar que todas las tareas vinculadas esten completadas o canceladas.
+    $st = $pdo->prepare("SELECT COUNT(*) FROM tareas WHERE ticket_id = :ticket_id AND estado NOT IN ('completada','cancelada')");
+    $st->execute([':ticket_id' => $ticket_id]);
+    $pendientes = (int) $st->fetchColumn();
+    if ($pendientes > 0) return;
+
+    if ($ticket['estado'] !== 'resuelto') {
+        $pdo->prepare('UPDATE tickets SET estado = :estado, fecha_resolucion = COALESCE(fecha_resolucion, :fecha) WHERE id = :id')
+            ->execute([':estado' => 'resuelto', ':fecha' => date('Y-m-d H:i:s'), ':id' => $ticket_id]);
+        if (function_exists('registrarHistorialTicket')) {
+            registrarHistorialTicket($pdo, $ticket_id, $usuario_id, 'estado', 'Estado sincronizado a resuelto desde tareas vinculadas');
+        }
     }
 }
 

@@ -44,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Rol invalido.';
         } elseif ($es_nuevo && $password === '') {
             $error = 'La contrasena es obligatoria para nuevos usuarios.';
-        } elseif (!$es_nuevo && $password !== '' && strlen($password) < 8) {
+        } elseif ($password !== '' && !validarPoliticaPassword($password)) {
             $error = 'La contrasena debe tener al menos 8 caracteres.';
         } else {
             // Verificar email unico
@@ -54,6 +54,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $dup->execute($params);
             if ($dup->fetch()) {
                 $error = 'El correo ya esta registrado.';
+            } elseif (!$es_nuevo && $rol !== 'admin') {
+                $rolStmt = $pdo->prepare('SELECT rol FROM usuarios WHERE id = :id');
+                $rolStmt->execute([':id' => $editar_id]);
+                $rolActual = $rolStmt->fetchColumn();
+                $adminsActivos = (int) $pdo->query("SELECT COUNT(*) FROM usuarios WHERE rol = 'admin' AND activo = 1")->fetchColumn();
+                if ($rolActual === 'admin' && $adminsActivos <= 1) {
+                    $error = 'No puedes degradar al ultimo administrador activo.';
+                } else {
+                    try {
+                        if ($es_nuevo) {
+                            $hash = password_hash($password, PASSWORD_DEFAULT);
+                            $ins = $pdo->prepare('INSERT INTO usuarios (nombre, email, password, rol) VALUES (:nombre, :email, :password, :rol)');
+                            $ins->execute([':nombre' => $nombre, ':email' => $email, ':password' => $hash, ':rol' => $rol]);
+                            $_SESSION['success_message'] = 'Usuario creado correctamente.';
+                        } else {
+                            if ($password !== '') {
+                                $hash = password_hash($password, PASSWORD_DEFAULT);
+                                $upd = $pdo->prepare('UPDATE usuarios SET nombre = :nombre, email = :email, password = :password, rol = :rol WHERE id = :id');
+                                $upd->execute([':nombre' => $nombre, ':email' => $email, ':password' => $hash, ':rol' => $rol, ':id' => $editar_id]);
+                            } else {
+                                $upd = $pdo->prepare('UPDATE usuarios SET nombre = :nombre, email = :email, rol = :rol WHERE id = :id');
+                                $upd->execute([':nombre' => $nombre, ':email' => $email, ':rol' => $rol, ':id' => $editar_id]);
+                            }
+                            $_SESSION['success_message'] = 'Usuario actualizado correctamente.';
+                        }
+                        redirect('admin/usuarios.php');
+                        exit;
+                    } catch (PDOException $e) {
+                        error_log('Error al guardar usuario: ' . $e->getMessage());
+                        $error = 'Error al guardar. Intente mas tarde.';
+                    }
+                }
             } else {
                 try {
                     if ($es_nuevo) {

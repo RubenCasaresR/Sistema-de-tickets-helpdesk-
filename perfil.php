@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $dup->execute([':email' => $email_nuevo, ':id' => $usuario_id]);
                 if ($dup->fetch()) {
                     $error = 'El correo electronico ya esta registrado por otro usuario.';
-                } elseif ($pass_nueva !== '' && strlen($pass_nueva) < 8) {
+                } elseif ($pass_nueva !== '' && !validarPoliticaPassword($pass_nueva)) {
                     $error = 'La nueva contrasena debe tener al menos 8 caracteres.';
                 } elseif ($pass_nueva !== '' && $pass_nueva !== $pass_confirmar) {
                     $error = 'Las contrasenas nuevas no coinciden.';

@@ -47,6 +47,15 @@ $categorias = $catStmt->fetchAll();
 
 [$conditions, $params] = buildTicketFilters(['estado', 'prioridad', 'categoria']);
 
+$busqueda = trim($_GET['q'] ?? '');
+if ($busqueda !== '') {
+    $conditions[] = '(t.folio LIKE :q_folio OR t.titulo LIKE :q_titulo OR t.descripcion LIKE :q_desc OR c.nombre LIKE :q_creador)';
+    $params[':q_folio'] = '%' . $busqueda . '%';
+    $params[':q_titulo'] = '%' . $busqueda . '%';
+    $params[':q_desc'] = '%' . $busqueda . '%';
+    $params[':q_creador'] = '%' . $busqueda . '%';
+}
+
 $sql = '
     SELECT t.id, t.folio, t.titulo, t.estado, t.prioridad, t.fecha_creacion, t.categoria_id,
            c.nombre AS creador_nombre,
@@ -253,10 +262,10 @@ var chartData = {
                     </select>
                 </div>
                 <div class="form-group" style="margin-bottom:0;min-width:180px">
-                    <input type="text" id="buscadorTickets" class="form-control" placeholder="Buscar tickets..." autocomplete="off">
+                    <input type="text" id="buscadorTickets" name="q" class="form-control" placeholder="Buscar tickets... (Ctrl+K)" autocomplete="off" value="<?= htmlspecialchars($busqueda ?? '') ?>">
                 </div>
                 <button type="submit" class="btn btn-outline btn-sm">Filtrar</button>
-                <?php if ($filtro_estado !== '' || $filtro_prioridad !== ''): ?>
+                <?php if ($filtro_estado !== '' || $filtro_prioridad !== '' || $filtro_categoria > 0 || $busqueda !== ''): ?>
                     <a href="<?= url('panel_admin.php') ?>" class="btn btn-outline btn-sm">Limpiar</a>
                 <?php endif; ?>
             </div>
@@ -305,7 +314,11 @@ $estados_config = [
             </div>
             <div class="kanban-column-body sortable-container" data-estado="<?= $estado_key ?>">
                 <?php if (count($tickets_por_estado[$estado_key]) === 0): ?>
-                    <p class="text-muted text-small" style="text-align:center;padding:24px 0">Sin tickets</p>
+                    <?php if ($filtro_estado !== '' || $filtro_prioridad !== '' || $filtro_categoria > 0 || $busqueda !== ''): ?>
+                        <p class="text-muted text-small" style="text-align:center;padding:24px 0">Sin resultados para estos filtros</p>
+                    <?php else: ?>
+                        <p class="text-muted text-small" style="text-align:center;padding:24px 0">Sin tickets</p>
+                    <?php endif; ?>
                 <?php else: ?>
                     <?php foreach ($tickets_por_estado[$estado_key] as $ticket): ?>
                         <div class="kanban-card" data-ticket-id="<?= (int) $ticket['id'] ?>">

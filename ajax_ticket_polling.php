@@ -7,7 +7,7 @@ header('Content-Type: application/json');
 
 $pdo = obtenerConexion();
 $ticket_id = (int) ($_GET['id'] ?? 0);
-$since = $_GET['since'] ?? '';
+$since_id = (int) ($_GET['since_id'] ?? 0);
 
 if ($ticket_id <= 0) {
     echo json_encode(['comments' => []]);
@@ -15,6 +15,26 @@ if ($ticket_id <= 0) {
 }
 
 $is_staff = in_array($_SESSION['rol'], ['soporte', 'admin'], true);
+
+// Verificar acceso al ticket
+$tktStmt = $pdo->prepare('SELECT creador_id, asignado_id FROM tickets WHERE id = :id');
+$tktStmt->execute([':id' => $ticket_id]);
+$tkt = $tktStmt->fetch();
+if (!$tkt) {
+    http_response_code(404);
+    echo json_encode(['comments' => []]);
+    exit;
+}
+$uid = (int) $_SESSION['usuario_id'];
+$rol = $_SESSION['rol'];
+$tiene_acceso = $rol === 'admin' || $rol === 'soporte'
+    || (int) $tkt['creador_id'] === $uid
+    || (int) $tkt['asignado_id'] === $uid;
+if (!$tiene_acceso) {
+    http_response_code(403);
+    echo json_encode(['comments' => []]);
+    exit;
+}
 
 // Obtener comentarios posteriores a la marca de tiempo
 $params = [':ticket_id' => $ticket_id];
@@ -24,12 +44,12 @@ $sql = '
     JOIN usuarios u ON u.id = c.usuario_id
     WHERE c.ticket_id = :ticket_id' . ($is_staff ? '' : ' AND c.es_interna = 0');
 
-if ($since !== '') {
-    $sql .= ' AND c.fecha > :since';
-    $params[':since'] = $since;
+if ($since_id > 0) {
+    $sql .= ' AND c.id > :since_id';
+    $params[':since_id'] = $since_id;
 }
 
-$sql .= ' ORDER BY c.fecha ASC';
+$sql .= ' ORDER BY c.id ASC';
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $comentarios = $stmt->fetchAll();
