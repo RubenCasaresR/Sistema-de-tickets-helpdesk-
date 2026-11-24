@@ -18,22 +18,32 @@ $nombre  = '';
 $email   = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $csrfToken = $_POST['csrf_token'] ?? '';
+    if (!is_string($csrfToken)) {
+        $csrfToken = '';
+    }
+
     if (!verificarRateLimit('register', $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 5, 60)) {
         $error = 'Demasiados intentos. Intenta de nuevo en una hora.';
-    } elseif (!validarTokenCSRF($_POST['csrf_token'] ?? '')) {
+    } elseif (!validarTokenCSRF($csrfToken)) {
         $error = 'Token de seguridad invalido.';
     } else {
-        $nombre  = trim($_POST['nombre'] ?? '');
-        $email   = trim($_POST['email'] ?? '');
-        $password = $_POST['password'] ?? '';
-        $confirmar = $_POST['confirmar_password'] ?? '';
+        $nombre  = is_string($_POST['nombre'] ?? null) ? trim($_POST['nombre']) : '';
+        $email   = is_string($_POST['email'] ?? null) ? trim($_POST['email']) : '';
+        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+        $confirmar = is_string($_POST['confirmar_password'] ?? null) ? $_POST['confirmar_password'] : '';
+        $nombreLongitud = function_exists('mb_strlen') ? mb_strlen($nombre, 'UTF-8') : strlen($nombre);
 
         if ($nombre === '' || $email === '' || $password === '' || $confirmar === '') {
             $error = 'Todos los campos son obligatorios.';
+        } elseif ($nombreLongitud > 100) {
+            $error = 'El nombre no puede superar los 100 caracteres.';
+        } elseif (strlen($email) > 255) {
+            $error = 'El correo electronico no puede superar los 255 caracteres.';
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $error = 'El formato del correo electronico no es valido.';
         } elseif (!validarPoliticaPassword($password)) {
-            $error = 'La contrasena debe tener al menos 8 caracteres.';
+            $error = mensajePoliticaPassword();
         } elseif ($password !== $confirmar) {
             $error = 'Las contrasenas no coinciden.';
         } else {

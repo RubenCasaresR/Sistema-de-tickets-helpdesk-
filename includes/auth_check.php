@@ -1,5 +1,9 @@
 <?php
 
+require_once __DIR__ . '/../vendor/autoload.php';
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/password_policy.php';
+
 if (session_status() === PHP_SESSION_NONE) {
     $cookiePath = defined('BASE_URL') && BASE_URL ? rtrim(BASE_URL, '/') . '/' : '/helpdesk/';
     $sessionLifetime = defined('SESSION_LIFETIME') ? (int) SESSION_LIFETIME : 28800;
