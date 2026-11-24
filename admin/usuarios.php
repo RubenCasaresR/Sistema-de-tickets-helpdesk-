@@ -131,7 +131,7 @@ $pendientes = $hasActivo ? count(array_filter($usuarios, fn($u) => empty($u['act
                             <?php endif; ?>
                             <a href="<?= url('admin/usuario_editar.php?id=' . (int) $u['id']) ?>" class="btn btn-outline btn-sm">Editar</a>
                             <?php if ((int) $u['id'] !== (int) $_SESSION['usuario_id']): ?>
-                            <form method="post" action="" onsubmit="return confirm('Â¿Desactivar a <?= htmlspecialchars($u['nombre'], ENT_QUOTES) ?>? El usuario no podra iniciar sesion ni conservara sesiones activas. Sus tickets, comentarios e historial se conservaran.')" style="display:inline">
+                            <form method="post" action="" data-confirm="<?= htmlspecialchars('¿Desactivar a ' . $u['nombre'] . '? El usuario no podrá iniciar sesión ni conservará sesiones activas. Sus tickets, comentarios e historial se conservarán.', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" style="display:inline">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
                                 <input type="hidden" name="desactivar_id" value="<?= (int) $u['id'] ?>">
                                 <button type="submit" class="btn btn-danger btn-sm">Desactivar</button>

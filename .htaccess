@@ -1,3 +1,7 @@
+<IfModule mod_autoindex.c>
+    Options -Indexes
+</IfModule>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteBase /helpdesk
@@ -7,6 +11,7 @@
     RewriteRule ^\.env - [F,L]
     RewriteRule ^\.git/ - [F,L]
     RewriteRule ^\.htaccess$ - [F,L]
+    RewriteRule ^\.ftpquota$ - [F,L]
 
     # Scripts de mantenimiento: solo por CLI, no por web
     RewriteRule ^migrate\.php$ - [F,L]
@@ -19,7 +24,10 @@
     # Archivos de configuración / dependencias / artefactos
     RewriteRule ^composer\.(json|lock)$ - [F,L]
     RewriteRule ^package(-lock)?\.json$ - [F,L]
-    RewriteRule ^(sql|logs|cache|helpdesk_storage)/ - [F,L]
+    RewriteRule ^(sql|logs|cache|helpdesk_storage|vendor|storage|uploads|includes|helpers|docs|tests|backups|secrets|runtime)/ - [F,L]
+    RewriteRule ^zmx(-|$|\.) - [F,L]
+    RewriteRule ^menu_test\.html$ - [F,L]
+    RewriteRule \.(tar\.gz|tgz|zip|rar|7z)$ - [F,L,NC]
 
     # Si el archivo o carpeta existe físicamente en el servidor, lo muestra
     RewriteCond %{REQUEST_FILENAME} !-f

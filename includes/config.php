@@ -7,7 +7,7 @@
  */
 
 // ── Timezone ──
-error_reporting(E_ALL & ~E_DEPRECATED & ~E_STRICT);
+error_reporting(E_ALL);
 date_default_timezone_set('UTC');
 
 // ── Load .env ──
@@ -30,6 +30,48 @@ define('SESSION_LIFETIME', (int) (getenv('SESSION_LIFETIME') ?: 28800));
 
 define('UPLOAD_PATH', getenv('UPLOAD_PATH') ?: __DIR__ . '/../storage/uploads');
 define('UPLOAD_URL', getenv('UPLOAD_URL') ?: BASE_URL . '/storage/uploads');
+
+$appEnv = strtolower((string) (getenv('APP_ENV') ?: 'production'));
+if (!defined('APP_ENV')) {
+    define('APP_ENV', $appEnv);
+}
+$isDevelopment = APP_ENV === 'development';
+$isTesting = APP_ENV === 'testing';
+
+if ($isTesting) {
+    if (DB_NAME !== 'helpdesk_v2_dev') {
+        throw new RuntimeException('El entorno de pruebas apunta a una base de datos no autorizada.');
+    }
+
+    $sessionPath = getenv('SESSION_SAVE_PATH') ?: __DIR__ . '/../runtime/sessions';
+    if (!is_dir($sessionPath)) {
+        @mkdir($sessionPath, 0700, true);
+    }
+    if (session_status() === PHP_SESSION_NONE) {
+        session_save_path($sessionPath);
+        session_name(getenv('SESSION_NAME') ?: 'HELPDESK_TEST_SESSID');
+    }
+}
+
+$logTarget = getenv('LOG_PATH');
+if ($logTarget === false || $logTarget === '') {
+    $logTarget = $isTesting ? (getenv('TEST_LOG_PATH') ?: '') : '';
+}
+if ($logTarget === '') {
+    $logTarget = $isTesting ? __DIR__ . '/../storage/logs' : __DIR__ . '/../logs';
+}
+if (is_dir($logTarget) || !preg_match('/\.log$/i', $logTarget)) {
+    $logTarget = rtrim(str_replace('\\', '/', $logTarget), '/') . '/php-error.log';
+}
+$logDir = dirname($logTarget);
+if (!is_dir($logDir)) {
+    @mkdir($logDir, 0700, true);
+}
+ini_set('error_log', $logTarget);
+ini_set('log_errors', '1');
+ini_set('display_errors', $isDevelopment ? '1' : '0');
+ini_set('display_startup_errors', $isDevelopment ? '1' : '0');
+ini_set('html_errors', $isDevelopment ? '1' : '0');
 
 function url(string $path = ''): string
 {

@@ -281,6 +281,18 @@
         setupTextareaAutosave(document.getElementById('titulo'), 'draft_' + uid + '_titulo_' + tid);
     })();
 
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form || form.tagName !== 'FORM' || !form.hasAttribute('data-confirm')) {
+            return;
+        }
+        var message = form.getAttribute('data-confirm');
+        if (message && !window.confirm(message)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+    }, true);
+
     // Sync Quill before any form submission
     document.addEventListener('submit', function (e) {
         var form = e.target;
