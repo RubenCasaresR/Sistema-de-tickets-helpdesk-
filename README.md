@@ -31,6 +31,25 @@ Feature presence in the source code does not imply that every workflow has been 
 | Configuration | PHP dotenv |
 | Input sanitization | HTMLPurifier |
 
+## Architecture overview
+
+The diagram below is a **simplified code-level view** based on the PHP entry point, role-specific screens, database connection, and scheduled SLA script. It is not a verified deployment topology.
+
+```mermaid
+flowchart TD
+    A[Browser] --> B[PHP application entry point]
+    B --> C{Authenticated session and role}
+    C -->|Customer| D[My Tickets pages]
+    C -->|Support or admin| E[Administration dashboard]
+    D --> F[Shared PHP application and PDO]
+    E --> F
+    F --> G[(MySQL database)]
+    H[SLA evaluation CLI script] --> G
+    I[Reporting and export scripts] --> F
+```
+
+**Source references:** [`index.php`](index.php), [`conexion.php`](conexion.php), [`panel_admin.php`](panel_admin.php), [`cron_evaluar_sla.php`](cron_evaluar_sla.php). This is a conceptual diagram of the code paths; no external infrastructure is implied.
+
 ## Local setup (development)
 
 **Prerequisites:** A local PHP web environment with MySQL, Composer, and the PHP extensions required by the dependencies in `composer.json`.
