@@ -4,13 +4,15 @@ Fecha: 2026-11-26
 
 Estado: **RC1 candidato, no listo para producción**. Checkpoint de código validado en aislamiento; el push, el despliegue, las migraciones sobre `helpdesk`/producción y el endurecimiento productivo siguen pendientes de autorización y de resolver los bloqueadores indicados.
 
+Actualización de cierre: el proveedor SSO fue localizado y el consumo único/rechazo de replay se implementó y validó en staging con 14/14 comprobaciones complementarias. Las 133 pruebas existentes volvieron a PASS. El estado actualizado y la checklist empresarial están en [Deployment Readiness](helpdesk-2.0-deployment-readiness.md); prevalece su veredicto **NO-GO**. La sesión real de intranet y los requisitos productivos siguen pendientes.
+
 ## 1. Resumen ejecutivo
 
 Se consolidó el trabajo de seguridad, motor de estados, consistencia transaccional, SLA y rediseño visual en cuatro commits locales sobre la rama `fix/auditoria-estabilizacion`. La validación final en el entorno aislado obtuvo **133/133 PASS** en siete suites, sin regresiones de comportamiento. También se validaron operaciones reales por rol en navegador: creación de ticket por cliente, comentario de soporte con avance automático a `en_progreso` y cierre administrativo.
 
 La base original `helpdesk` permaneció intacta. No se modificaron la aplicación activa, `source` ni producción. No se ejecutó push, merge, rebase, despliegue, migración productiva ni cambio de credenciales reales.
 
-RC1 no se declara listo para producción porque faltan el SSO legítimo/replay, el endurecimiento de Apache/PHP, una copia de respaldo nueva para el despliegue, el usuario de base de datos de producción y la validación post-despliegue.
+RC1 no se declara listo para producción porque faltan el SSO E2E desde una sesión real de intranet, el endurecimiento de Apache/PHP, una copia de respaldo nueva para el despliegue, el usuario de base de datos de producción y la validación post-despliegue. El replay ya se rechaza en staging.
 
 ## 2. Estado inicial y final de Git
 
@@ -99,12 +101,13 @@ RC1 no se declara listo para producción porque faltan el SSO legítimo/replay, 
 ### Reversión
 
 1. Activar modo mantenimiento y detener escrituras.
-2. Revertir el código al checkpoint anterior autorizado.
-3. Si se aplicaron migraciones, restaurar el respaldo verificado en una base aislada, validar y luego restaurar producción según el procedimiento aprobado.
-4. Limpiar sesiones/cachés, verificar conteos, login, tickets y adjuntos, y reabrir el servicio.
-5. Registrar evidencia y no eliminar el respaldo hasta cerrar la retención.
+2. Identificar el checkpoint anterior autorizado y conservar el paquete actual; comprobar compatibilidad antes de revertir código.
+3. Conservar un respaldo post-fallo y los adjuntos antes de sobrescribir datos. Identificar escrituras posteriores al corte: tickets nuevos, comentarios, historial, tareas, usuarios y archivos.
+4. Evaluar rollback de código sin restaurar BD solo si su compatibilidad está demostrada. Si se necesita restauración, ensayarla en una base aislada y conciliar el delta posterior. No existe un reconciliador automático validado: mantener mantenimiento si la recuperación íntegra no está demostrada.
+5. No restaurar el respaldo pre-migración sobre producción si elimina tickets nuevos sin decisión explícita del responsable de negocio. La decisión debe aprobar reparación hacia adelante, recuperación del delta o una pérdida documentada; ver la sección 12 del informe de readiness.
+6. Invalidar sesiones, verificar conteos conciliados, login, tickets y adjuntos, y reabrir solo con aprobación. Registrar evidencia y conservar respaldos pre-migración y post-fallo hasta cerrar la retención.
 
-No se ejecutó ninguna restauración ni despliegue en esta ronda.
+El cierre original de este informe no ejecutó restauración ni despliegue. Los ensayos posteriores de restauración en staging están detallados en Deployment Readiness; producción sigue intacta.
 
 ## 7. Resultados de validaciones
 
@@ -130,11 +133,11 @@ No se ejecutó ninguna restauración ni despliegue en esta ronda.
 
 ## 8. Riesgos pendientes
 
-1. SSO legítimo/replay no validado: falta `interfaz_intranet/src/SSO.php`; el token sigue viajando en la URL y puede reutilizarse dentro de la ventana de 120 segundos.
+1. SSO E2E desde sesión real pendiente. El proveedor existe y el replay fue corregido/validado en staging; persisten el token en URL, las ACL del almacén local y la necesidad de aceptar el contrato de secreto compartido sin audiencia.
 2. Endurecimiento productivo no aplicado: `ServerTokens Prod`, `ServerSignature Off`, `expose_php=Off`, HSTS/HTTPS, cabeceras duplicadas y `RewriteBase`.
 3. CSP mantiene `unsafe-inline` y CDNs para el JavaScript actual; es un riesgo residual aceptado solo en aislamiento.
 4. La cuenta de pruebas conserva DML sobre `helpdesk_phase1a_restore`; debe retirarse al cerrar la validación.
-5. No existe respaldo nuevo ni restauración de ensayo específica para RC1; es requisito previo al despliegue.
+5. Hay respaldo/restauración y rollback de esquema de staging RC1, pero falta respaldo fresco de producción y ensayo de recuperación de escrituras posteriores al corte; son requisitos previos al despliegue.
 6. `composer.lock` aparece desactualizado para Composer; no se actualizó por la restricción de dependencias.
 7. La validación de navegador usa Chrome headless y datos sintéticos; no sustituye una prueba E2E en el Apache/cPanel de producción.
 8. La app activa y `source` no contienen estos cambios; su sincronización requiere autorización.
@@ -146,13 +149,13 @@ No se ejecutó ninguna restauración ni despliegue en esta ronda.
 - Aplicación de las migraciones `008`/`009` a `helpdesk` o producción.
 - Creación/cambio del usuario de base de datos de producción y retiro de grants de pruebas.
 - Cambios en Apache/PHP, HTTPS/HSTS, CSP, cabeceras, `RewriteBase` y `.htaccess` productivo.
-- Implementación o contrato del SSO real y rotación de secretos.
+- Validación E2E desde una sesión real de intranet, aceptación del contrato SSO y eventual rotación de secretos.
 - Generación de respaldo nuevo, restauración de ensayo y ventana de reversión.
 - Cualquier envío de correo real o cambio de credenciales.
 
 ## 10. Criterios pendientes para aprobar RC1
 
-- Resolver el SSO legítimo/replay y el manejo del token fuera de la URL.
+- Validar SSO E2E con sesión real y aceptar o resolver el riesgo del token en URL; replay ya validado en staging.
 - Completar el endurecimiento de producción y validarlo en el Apache/cPanel real.
 - Crear y verificar un respaldo nuevo; ejecutar restauración de ensayo.
 - Provisionar el usuario de base de datos de producción y retirar permisos de pruebas.
