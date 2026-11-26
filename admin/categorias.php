@@ -59,16 +59,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])) {
 
 $categorias = $pdo->query('SELECT * FROM categorias ORDER BY nombre')->fetchAll();
 $csrf_token = generarTokenCSRF();
-$page_title = 'Categorias';
+$page_title = 'Categorías';
 ?>
 <?php require_once __DIR__ . '/../includes/header.php'; ?>
 
 <div class="page-header flex-between">
     <div>
-        <h1>Categorias</h1>
-        <p>Gestiona las categorias de tickets.</p>
+        <span class="page-kicker">Configuración</span>
+        <h1>Categorías</h1>
+        <p>Organiza los tickets por tipo de solicitud.</p>
     </div>
-    <button class="btn btn-primary" onclick="document.getElementById('formCrear').style.display='block'">+ Nueva</button>
+    <button class="btn btn-primary" onclick="document.getElementById('formCrear').style.display='block'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Nueva categoría</button>
 </div>
 
 <?php if ($error !== ''): ?><div class="alert alert-danger"><?= htmlspecialchars($error) ?></div><?php endif; ?>
@@ -76,14 +77,14 @@ $page_title = 'Categorias';
 
 <!-- Create form -->
 <div id="formCrear" class="card mb-6" style="display:none">
-    <div class="card-header"><h3>Nueva Categoria</h3></div>
+    <div class="card-header"><h3>Nueva categoría</h3></div>
     <div class="card-body">
         <form method="post" action="">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
             <input type="hidden" name="accion" value="guardar">
             <div class="flex gap-4" style="align-items:flex-end">
                 <div class="form-group" style="flex:1;margin-bottom:0">
-                    <input type="text" name="nombre" class="form-control" placeholder="Nombre de la categoria" required>
+                    <input type="text" name="nombre" class="form-control" placeholder="Nombre de la categoría" required>
                 </div>
                 <button type="submit" class="btn btn-primary">Guardar</button>
                 <button type="button" class="btn btn-outline" onclick="this.closest('.card').style.display='none'">Cancelar</button>
@@ -94,9 +95,9 @@ $page_title = 'Categorias';
 
 <div class="card">
     <div class="table-container">
-        <table>
+        <table class="table">
             <thead>
-                <tr><th>Nombre</th><th>Activo</th><th>Acciones</th></tr>
+                <tr><th>Nombre</th><th>Estado</th><th>Acciones</th></tr>
             </thead>
             <tbody>
                 <?php foreach ($categorias as $cat): ?>
@@ -110,7 +111,7 @@ $page_title = 'Categorias';
                             <button type="submit" class="btn btn-sm btn-primary">Renombrar</button>
                         </form>
                     </td>
-                    <td><?= $cat['activo'] ? '✅' : '❌' ?></td>
+                    <td><?= $cat['activo'] ? '<span class="role-pill is-active">Activa</span>' : '<span class="role-pill is-pending">Inactiva</span>' ?></td>
                     <td>
                         <div class="flex gap-2">
                             <form method="post" action="" style="display:inline">
@@ -119,11 +120,11 @@ $page_title = 'Categorias';
                                 <input type="hidden" name="id" value="<?= (int) $cat['id'] ?>">
                                 <button type="submit" class="btn btn-sm btn-outline"><?= $cat['activo'] ? 'Desactivar' : 'Activar' ?></button>
                             </form>
-                            <form method="post" action="" style="display:inline" onsubmit="return confirm('¿Eliminar esta categoria?')">
+                            <form method="post" action="" style="display:inline" onsubmit="return confirm('¿Eliminar esta categoría?')">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
                                 <input type="hidden" name="accion" value="eliminar">
                                 <input type="hidden" name="id" value="<?= (int) $cat['id'] ?>">
-                                <button type="submit" class="btn btn-sm btn-danger">Eliminar</button>
+                                <button type="submit" class="btn btn-sm btn-ghost-danger">Eliminar</button>
                             </form>
                         </div>
                     </td>

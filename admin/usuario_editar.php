@@ -7,8 +7,28 @@ $pdo = obtenerConexion();
 $error = '';
 $success = '';
 
+function invalidarSesionEditada(PDO $pdo, bool $esNuevo, int $usuarioId, bool $cambioPassword, string $rolNuevo, ?string $rolOriginal): void
+{
+    if ($esNuevo || (!$cambioPassword && $rolNuevo === $rolOriginal)) {
+        return;
+    }
+
+    invalidarSesionesUsuario($pdo, $usuarioId);
+
+    if ($usuarioId === (int) ($_SESSION['usuario_id'] ?? 0)) {
+        $_SESSION = [];
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
+        redirect('login.php?changed=1');
+        exit;
+    }
+}
+
 $editar_id = (int) ($_GET['id'] ?? 0);
 $es_nuevo = $editar_id === 0;
+$page_title = $es_nuevo ? 'Nuevo usuario' : 'Editar usuario';
+$rolOriginal = null;
 
 $nombre = '';
 $email  = '';
@@ -25,6 +45,7 @@ if (!$es_nuevo) {
     $nombre = $usuario['nombre'];
     $email  = $usuario['email'];
     $rol    = $usuario['rol'];
+    $rolOriginal = $usuario['rol'];
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -45,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($es_nuevo && $password === '') {
             $error = 'La contrasena es obligatoria para nuevos usuarios.';
         } elseif ($password !== '' && !validarPoliticaPassword($password)) {
-            $error = 'La contrasena debe tener al menos 8 caracteres.';
+            $error = mensajePoliticaPassword();
         } else {
             // Verificar email unico
             $dup = $pdo->prepare('SELECT id FROM usuarios WHERE email = :email' . ($es_nuevo ? '' : ' AND id != :id') . ' LIMIT 1');
@@ -77,6 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 $upd = $pdo->prepare('UPDATE usuarios SET nombre = :nombre, email = :email, rol = :rol WHERE id = :id');
                                 $upd->execute([':nombre' => $nombre, ':email' => $email, ':rol' => $rol, ':id' => $editar_id]);
                             }
+                            invalidarSesionEditada($pdo, $es_nuevo, $editar_id, $password !== '', $rol, $rolOriginal);
                             $_SESSION['success_message'] = 'Usuario actualizado correctamente.';
                         }
                         redirect('admin/usuarios.php');
@@ -102,6 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $upd = $pdo->prepare('UPDATE usuarios SET nombre = :nombre, email = :email, rol = :rol WHERE id = :id');
                             $upd->execute([':nombre' => $nombre, ':email' => $email, ':rol' => $rol, ':id' => $editar_id]);
                         }
+                        invalidarSesionEditada($pdo, $es_nuevo, $editar_id, $password !== '', $rol, $rolOriginal);
                         $_SESSION['success_message'] = 'Usuario actualizado correctamente.';
                     }
                     redirect('admin/usuarios.php');
@@ -120,8 +143,9 @@ $csrf_token = generarTokenCSRF();
 <?php require_once __DIR__ . '/../includes/header.php'; ?>
 
 <div class="page-header">
-    <h1><?= $es_nuevo ? 'Nuevo Usuario' : 'Editar Usuario' ?></h1>
-    <p><?= $es_nuevo ? 'Crea una nueva cuenta en el sistema.' : 'Modifica los datos del usuario.' ?></p>
+    <span class="page-kicker">Administración</span>
+    <h1><?= $es_nuevo ? 'Nuevo usuario' : 'Editar usuario' ?></h1>
+    <p><?= $es_nuevo ? 'Crea una nueva cuenta en el sistema.' : 'Modifica los datos y permisos de la cuenta.' ?></p>
 </div>
 
 <div class="card" style="max-width:520px">
@@ -142,7 +166,7 @@ $csrf_token = generarTokenCSRF();
             </div>
 
             <div class="form-group">
-                <label for="email">Correo electronico</label>
+                <label for="email">Correo electrónico</label>
                 <input type="email" id="email" name="email" class="form-control" required value="<?= htmlspecialchars($email) ?>">
             </div>
 
@@ -156,12 +180,17 @@ $csrf_token = generarTokenCSRF();
             </div>
 
             <div class="form-group">
-                <label for="password">Contrasena <?= $es_nuevo ? '' : '<span class="text-muted">(dejar vacio para mantener)</span>' ?></label>
-                <input type="password" id="password" name="password" class="form-control" placeholder="<?= $es_nuevo ? 'Minimo 8 caracteres' : 'Nueva contrasena (opcional)' ?>" <?= $es_nuevo ? 'required' : '' ?> minlength="8">
+                <label for="password">Contraseña <?= $es_nuevo ? '' : '<span class="text-muted">(dejar vacío para mantener)</span>' ?></label>
+                <div class="password-field">
+                    <input type="password" id="password" name="password" class="form-control" placeholder="<?= $es_nuevo ? 'Entre 8 y 72 caracteres' : 'Nueva contraseña (opcional)' ?>" <?= $es_nuevo ? 'required' : '' ?> minlength="8" maxlength="72" autocomplete="new-password">
+                    <button type="button" class="password-toggle" data-password-toggle aria-label="Mostrar contraseña" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                </div>
             </div>
 
-            <div class="flex gap-4" style="margin-top:24px">
-                <button type="submit" class="btn btn-primary"><?= $es_nuevo ? 'Crear Usuario' : 'Guardar Cambios' ?></button>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary"><?= $es_nuevo ? 'Crear usuario' : 'Guardar cambios' ?></button>
                 <a href="<?= url('admin/usuarios.php') ?>" class="btn btn-outline">Cancelar</a>
             </div>
         </form>

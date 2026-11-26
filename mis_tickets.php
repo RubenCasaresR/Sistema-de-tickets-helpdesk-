@@ -42,16 +42,20 @@ $stmt->bindValue(':limite', $porPagina, PDO::PARAM_INT);
 $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
 $stmt->execute();
 $tickets = $stmt->fetchAll();
-$page_title = 'Mis Tickets';
+$page_title = 'Mis tickets';
 ?>
 <?php require_once __DIR__ . '/includes/header.php'; ?>
 
 <div class="page-header flex-between">
     <div>
-        <h1>Mis Tickets</h1>
-        <p>Estos son todos los tickets que has creado.</p>
+        <span class="page-kicker">Portal de cliente</span>
+        <h1>Mis tickets</h1>
+        <p>Consulta el estado de tus solicitudes y continúa la conversación con soporte.</p>
     </div>
-    <a href="<?= url('crear_ticket.php') ?>" class="btn btn-primary">+ Nuevo Ticket</a>
+    <a href="<?= url('crear_ticket.php') ?>" class="btn btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Nuevo ticket
+    </a>
 </div>
 
 <?php if ($success !== ''): ?>
@@ -59,13 +63,13 @@ $page_title = 'Mis Tickets';
 <?php endif; ?>
 
 <?php if (count($tickets) === 0): ?>
-    <div class="card">
-        <div class="card-body">
-            <div class="text-center" style="padding:48px 24px">
-                <p class="text-muted">No has creado ningun ticket todavia.</p>
-                <a href="<?= url('crear_ticket.php') ?>" class="btn btn-primary mt-4">Crear mi primer ticket</a>
-            </div>
-        </div>
+    <div class="empty-state">
+        <span class="empty-state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H5.2L4 17.2z"/><path d="M8 8h8M8 11h5"/></svg>
+        </span>
+        <h2>Aún no tienes tickets</h2>
+        <p>Cuando necesites ayuda, abre una solicitud y podrás seguir cada avance desde aquí.</p>
+        <a href="<?= url('crear_ticket.php') ?>" class="btn btn-primary">Crear mi primer ticket</a>
     </div>
 <?php else: ?>
     <div class="ticket-grid">

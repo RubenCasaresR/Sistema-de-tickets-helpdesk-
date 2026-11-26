@@ -55,7 +55,7 @@
     var adminBtn = document.getElementById("adminDropdownBtn");
     var adminMenu = document.getElementById("adminDropdownMenu");
 
-    if (adminBtn && adminMenu) {
+    if (adminBtn && adminMenu && adminBtn.getAttribute('data-static') !== 'true') {
         adminBtn.addEventListener("click", function (e) {
             e.stopPropagation();
             adminMenu.classList.toggle("open");
@@ -123,12 +123,47 @@
         });
     }
 
+    document.querySelectorAll('[data-password-toggle]').forEach(function (toggle) {
+        toggle.addEventListener('click', function () {
+            var field = toggle.closest('.password-field');
+            var input = field ? field.querySelector('input') : null;
+            if (!input) return;
+            var show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            toggle.setAttribute('aria-pressed', show ? 'true' : 'false');
+            toggle.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+        });
+    });
+
     // ---------- Quill Editor ----------
     var quillInstances = [];
 
     function initQuill(containerEl) {
-        if (typeof Quill === 'undefined') return;
         var editors = containerEl ? containerEl.querySelectorAll('.quill-editor') : document.querySelectorAll('.quill-editor');
+        if (typeof Quill === 'undefined') {
+            editors.forEach(function (el) {
+                if (el._quillFallbackInitialized) return;
+                el._quillFallbackInitialized = true;
+                var fallback = document.createElement('textarea');
+                fallback.className = 'form-control quill-fallback';
+                fallback.rows = 6;
+                fallback.placeholder = el.getAttribute('data-placeholder') || 'Escribe aquí...';
+                var stored = el.getAttribute('data-content') || '';
+                if (stored) {
+                    var temp = document.createElement('div');
+                    temp.innerHTML = stored;
+                    fallback.value = temp.textContent || '';
+                }
+                var targetName = el.getAttribute('data-target');
+                var hidden = el.closest('form') && targetName ? el.closest('form').querySelector('input[name="' + targetName + '"]') : null;
+                fallback.addEventListener('input', function () {
+                    if (hidden) hidden.value = fallback.value;
+                });
+                if (hidden) hidden.value = fallback.value;
+                el.replaceWith(fallback);
+            });
+            return;
+        }
         editors.forEach(function (el) {
             if (el._quillInitialized) return;
             el._quillInitialized = true;
@@ -840,26 +875,40 @@
     // ---------- Mobile Menu ----------
     var mobileMenuBtn = document.getElementById('mobileMenuBtn');
     var mobileNav = document.getElementById('mobileNav');
+    var sidebarBackdrop = document.getElementById('sidebarBackdrop');
+
+    function closeMobileNav() {
+        if (!mobileNav || !mobileMenuBtn) return;
+        mobileNav.classList.remove('open');
+        document.body.classList.remove('nav-open');
+        mobileMenuBtn.setAttribute('aria-expanded', 'false');
+        mobileMenuBtn.textContent = '\u2630';
+    }
+
     if (mobileMenuBtn && mobileNav) {
         mobileMenuBtn.addEventListener('click', function () {
             var open = mobileNav.classList.toggle('open');
+            document.body.classList.toggle('nav-open', open);
             mobileMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
             mobileMenuBtn.textContent = open ? '\u2715' : '\u2630';
         });
+        if (sidebarBackdrop) {
+            sidebarBackdrop.addEventListener('click', closeMobileNav);
+        }
         document.addEventListener('click', function (e) {
             if (!mobileNav.classList.contains('open')) return;
+            if (sidebarBackdrop && sidebarBackdrop.contains(e.target)) return;
             if (mobileNav.contains(e.target) || mobileMenuBtn.contains(e.target)) return;
-            mobileNav.classList.remove('open');
-            mobileMenuBtn.setAttribute('aria-expanded', 'false');
-            mobileMenuBtn.textContent = '\u2630';
+            closeMobileNav();
         });
         document.addEventListener('keydown', function (e) {
             if (e.key === 'Escape' && mobileNav.classList.contains('open')) {
-                mobileNav.classList.remove('open');
-                mobileMenuBtn.setAttribute('aria-expanded', 'false');
-                mobileMenuBtn.textContent = '\u2630';
+                closeMobileNav();
                 mobileMenuBtn.focus();
             }
+        });
+        window.addEventListener('resize', function () {
+            if (window.innerWidth > 1024) closeMobileNav();
         });
     }
 

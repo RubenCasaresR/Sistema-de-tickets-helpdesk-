@@ -78,6 +78,7 @@ $page_title = 'Reportes';
 
 <div class="page-header flex-between" id="reportHeader">
     <div>
+        <span class="page-kicker">Análisis</span>
         <h1>Reportes</h1>
         <p>Genera reportes detallados de tickets con el historial de avances.</p>
     </div>
@@ -85,6 +86,7 @@ $page_title = 'Reportes';
         $pdf_params = $_GET;
         $pdf_url = url('generar_pdf.php?' . http_build_query($pdf_params));
     ?>
+        <div class="flex gap-2">
         <a href="<?= htmlspecialchars($pdf_url) ?>" class="btn btn-primary" target="_blank">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
             Descargar PDF
@@ -93,9 +95,10 @@ $page_title = 'Reportes';
         $csv_params = $_GET;
         $csv_url = url('generar_csv.php?' . http_build_query($csv_params));
         ?>
-        <a href="<?= htmlspecialchars($csv_url) ?>" class="btn btn-outline" style="margin-left:8px">
+        <a href="<?= htmlspecialchars($csv_url) ?>" class="btn btn-outline">
             CSV
         </a>
+        </div>
     <?php endif; ?>
 </div>
 
@@ -112,10 +115,10 @@ $page_title = 'Reportes';
                     </select>
                 </div>
                 <div class="form-group" style="margin-bottom:0;min-width:140px">
-                    <input type="date" id="desde" name="desde" class="form-control" value="<?= htmlspecialchars($filtro_desde) ?>" placeholder="Desde">
+                    <input type="date" id="desde" name="desde" aria-label="Desde" class="form-control" value="<?= htmlspecialchars($filtro_desde) ?>" placeholder="Desde">
                 </div>
                 <div class="form-group" style="margin-bottom:0;min-width:140px">
-                    <input type="date" id="hasta" name="hasta" class="form-control" value="<?= htmlspecialchars($filtro_hasta) ?>" placeholder="Hasta">
+                    <input type="date" id="hasta" name="hasta" aria-label="Hasta" class="form-control" value="<?= htmlspecialchars($filtro_hasta) ?>" placeholder="Hasta">
                 </div>
                 <div class="form-group" style="margin-bottom:0;min-width:160px">
                     <select name="asignado_id" class="form-control">
@@ -127,7 +130,7 @@ $page_title = 'Reportes';
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <button type="submit" class="btn btn-primary btn-sm">Generar Reporte</button>
+                <button type="submit" class="btn btn-primary btn-sm">Generar reporte</button>
                 <?php if ($generado): ?>
                     <a href="<?= url('reportes.php') ?>" class="btn btn-outline btn-sm">Limpiar</a>
                 <?php endif; ?>
@@ -137,12 +140,21 @@ $page_title = 'Reportes';
 </div>
 
 <?php if (!$generado): ?>
-    <div class="text-center p-6">
-        <p class="text-muted text-lg">Selecciona los filtros y haz clic en <strong>Generar Reporte</strong> para ver los resultados.</p>
+    <div class="empty-state">
+        <span class="empty-state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+        </span>
+        <h2>Prepara tu reporte</h2>
+        <p>Selecciona el periodo, estado y responsable. Después genera el resultado para revisarlo o exportarlo.</p>
     </div>
 <?php elseif (count($tickets) === 0): ?>
-    <div class="text-center p-5">
-        <p class="text-muted">No se encontraron tickets con los filtros seleccionados.</p>
+    <div class="empty-state">
+        <span class="empty-state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16" y2="16"/></svg>
+        </span>
+        <h2>Sin resultados</h2>
+        <p>No encontramos tickets con esos filtros. Ajusta el periodo o limpia la búsqueda para intentarlo de nuevo.</p>
+        <a href="<?= url('reportes.php') ?>" class="btn btn-outline">Limpiar filtros</a>
     </div>
 <?php else: ?>
     <!-- Report Header (solo visible en PDF) -->
@@ -172,7 +184,7 @@ $page_title = 'Reportes';
     <div class="report-summary">
         <div class="stat-card">
             <div class="stat-number"><?= count($tickets) ?></div>
-            <div class="stat-label">Total Tickets</div>
+            <div class="stat-label">Total de tickets</div>
         </div>
         <?php
         $con_avances = 0;
@@ -182,11 +194,11 @@ $page_title = 'Reportes';
         ?>
         <div class="stat-card">
             <div class="stat-number"><?= $con_avances ?></div>
-            <div class="stat-label">Con Avances</div>
+            <div class="stat-label">Con avances</div>
         </div>
         <div class="stat-card">
             <div class="stat-number"><?= count($tickets) - $con_avances ?></div>
-            <div class="stat-label">Sin Avances</div>
+            <div class="stat-label">Sin avances</div>
         </div>
     </div>
 

@@ -25,7 +25,7 @@ if ($hasActivo && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aprobar
     $csrf_token = $_POST['csrf_token'] ?? '';
     $aprobar_id = (int) $_POST['aprobar_id'];
     if (validarTokenCSRF($csrf_token) && $aprobar_id > 0) {
-        $pdo->prepare('UPDATE usuarios SET activo = 1 WHERE id = :id')->execute([':id' => $aprobar_id]);
+        $pdo->prepare('UPDATE usuarios SET activo = 1, session_token = NULL WHERE id = :id')->execute([':id' => $aprobar_id]);
         $_SESSION['success_message'] = 'Usuario activado correctamente.';
         redirect('admin/usuarios.php');
         exit;
@@ -75,29 +75,38 @@ $pendientes = $hasActivo ? count(array_filter($usuarios, fn($u) => empty($u['act
 
 <div class="page-header flex-between">
     <div>
+        <span class="page-kicker">Administración</span>
         <h1>Usuarios</h1>
-        <p>Gestion de cuentas del sistema.</p>
+        <p>Gestiona cuentas, roles y accesos del equipo y de los clientes.</p>
     </div>
-    <a href="<?= url('admin/usuario_editar.php') ?>" class="btn btn-primary">+ Nuevo Usuario</a>
+    <a href="<?= url('admin/usuario_editar.php') ?>" class="btn btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Nuevo usuario
+    </a>
 </div>
 
 <?php if ($error !== ''): ?>
     <div class="alert alert-danger"><?= htmlspecialchars($error) ?></div>
 <?php endif; ?>
 <?php if ($pendientes > 0): ?>
-    <div class="alert alert-info">Hay <strong><?= $pendientes ?></strong> usuario(s) pendiente(s) de aprobacion.</div>
+    <div class="alert alert-info">Hay <strong><?= $pendientes ?></strong> usuario(s) pendiente(s) de aprobación.</div>
 <?php endif; ?>
 <?php if ($success !== ''): ?>
     <div class="alert alert-success"><?= htmlspecialchars($success) ?></div>
 <?php endif; ?>
 
 <div class="card">
+    <div class="card-header">
+        <h3>Cuentas registradas</h3>
+        <span class="badge badge-cerrado badge-no-dot"><?= count($usuarios) ?> en total</span>
+    </div>
     <div class="card-body" style="padding:0">
+        <div class="table-container">
         <table class="table">
             <thead>
                 <tr>
                     <th>Nombre</th>
-                    <th>Email</th>
+                    <th>Correo</th>
                     <th>Rol</th>
                     <?php if ($hasActivo): ?><th>Estado</th><?php endif; ?>
                     <th>Registro</th>
@@ -107,20 +116,20 @@ $pendientes = $hasActivo ? count(array_filter($usuarios, fn($u) => empty($u['act
             <tbody>
                 <?php foreach ($usuarios as $u): ?>
                 <tr<?php if ($hasActivo): ?> class="<?= empty($u['activo']) ? 'row-pending' : '' ?>"<?php endif; ?>>
-                    <td><?= htmlspecialchars($u['nombre']) ?></td>
-                    <td><?= htmlspecialchars($u['email']) ?></td>
-                    <td><span class="badge badge-<?= $u['rol'] === 'admin' ? 'urgente' : ($u['rol'] === 'soporte' ? 'en_progreso' : 'cerrado') ?>"><?= htmlspecialchars($u['rol']) ?></span></td>
+                    <td><span class="cell-strong"><?= htmlspecialchars($u['nombre']) ?></span></td>
+                    <td><span class="cell-muted"><?= htmlspecialchars($u['email']) ?></span></td>
+                    <td><span class="role-pill <?= $u['rol'] === 'admin' ? 'is-admin' : ($u['rol'] === 'soporte' ? 'is-support' : '') ?>"><?= htmlspecialchars($u['rol'] === 'admin' ? 'Administrador' : ($u['rol'] === 'soporte' ? 'Soporte' : 'Cliente')) ?></span></td>
                     <?php if ($hasActivo): ?>
                     <td>
                         <?php if (empty($u['activo'])): ?>
-                            <span class="badge badge-cerrado">Pendiente</span>
+                            <span class="role-pill is-pending">Pendiente</span>
                         <?php else: ?>
-                            <span class="badge badge-resuelto">Activo</span>
+                            <span class="role-pill is-active">Activo</span>
                         <?php endif; ?>
                     </td>
                     <?php endif; ?>
-                    <td class="text-small text-muted"><?= htmlspecialchars(date('d/m/Y', strtotime($u['fecha_creacion']))) ?></td>
-                    <td>
+                    <td class="cell-muted"><?= htmlspecialchars(date('d/m/Y', strtotime($u['fecha_creacion']))) ?></td>
+                    <td class="cell-actions">
                         <div class="flex gap-2">
                             <?php if ($hasActivo && empty($u['activo'])): ?>
                             <form method="post" action="" style="display:inline">
@@ -134,7 +143,7 @@ $pendientes = $hasActivo ? count(array_filter($usuarios, fn($u) => empty($u['act
                             <form method="post" action="" data-confirm="<?= htmlspecialchars('¿Desactivar a ' . $u['nombre'] . '? El usuario no podrá iniciar sesión ni conservará sesiones activas. Sus tickets, comentarios e historial se conservarán.', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" style="display:inline">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
                                 <input type="hidden" name="desactivar_id" value="<?= (int) $u['id'] ?>">
-                                <button type="submit" class="btn btn-danger btn-sm">Desactivar</button>
+                                <button type="submit" class="btn btn-ghost-danger btn-sm">Desactivar</button>
                             </form>
                             <?php endif; ?>
                         </div>
@@ -143,6 +152,7 @@ $pendientes = $hasActivo ? count(array_filter($usuarios, fn($u) => empty($u['act
                 <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     </div>
 </div>
 

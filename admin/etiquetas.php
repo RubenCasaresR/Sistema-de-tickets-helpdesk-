@@ -52,17 +52,18 @@ $page_title = 'Etiquetas';
 
 <div class="page-header flex-between">
     <div>
+        <span class="page-kicker">Configuración</span>
         <h1>Etiquetas</h1>
-        <p>Gestiona las etiquetas para tareas.</p>
+        <p>Clasifica y distingue tus tareas con colores.</p>
     </div>
-    <button class="btn btn-primary" onclick="document.getElementById('formCrear').style.display='block'">+ Nueva</button>
+    <button class="btn btn-primary" onclick="document.getElementById('formCrear').style.display='block'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Nueva etiqueta</button>
 </div>
 
 <?php if ($error !== ''): ?><div class="alert alert-danger"><?= htmlspecialchars($error) ?></div><?php endif; ?>
 <?php if ($success !== ''): ?><div class="alert alert-success"><?= htmlspecialchars($success) ?></div><?php endif; ?>
 
 <div id="formCrear" class="card mb-6" style="display:none">
-    <div class="card-header"><h3>Nueva Etiqueta</h3></div>
+    <div class="card-header"><h3>Nueva etiqueta</h3></div>
     <div class="card-body">
         <form method="post" action="">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
@@ -83,7 +84,7 @@ $page_title = 'Etiquetas';
 
 <div class="card">
     <div class="table-container">
-        <table>
+        <table class="table">
             <thead>
                 <tr><th>Nombre</th><th>Color</th><th>Acciones</th></tr>
             </thead>
@@ -106,7 +107,7 @@ $page_title = 'Etiquetas';
                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
                             <input type="hidden" name="accion" value="eliminar">
                             <input type="hidden" name="id" value="<?= (int) $et['id'] ?>">
-                            <button type="submit" class="btn btn-sm btn-danger">Eliminar</button>
+                            <button type="submit" class="btn btn-sm btn-ghost-danger">Eliminar</button>
                         </form>
                     </td>
                 </tr>

@@ -152,21 +152,25 @@ foreach ($chartPrioridad as $row) {
     $chartPrioridadData[] = (int) $row['total'];
     $chartPrioridadColors[] = $prioridadColorMap[$row['prioridad']] ?? '#ccc';
 }
-$page_title = 'Dashboard';
+$page_title = 'Resumen';
 ?>
 <?php require_once __DIR__ . '/includes/header.php'; ?>
 
 <div class="page-header flex-between">
     <div>
-        <h1>Dashboard</h1>
-        <p>Panel de administracion de tickets.</p>
+        <span class="page-kicker">Vista general</span>
+        <h1>Resumen operativo</h1>
+        <p>Lo que requiere atención hoy, con el contexto de cada ticket.</p>
     </div>
-    <a href="<?= url('crear_ticket.php') ?>" class="btn btn-primary">+ Nuevo Ticket</a>
+    <a href="<?= url('crear_ticket.php') ?>" class="btn btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Nuevo ticket
+    </a>
 </div>
 
 <?php if ($pendingUsers > 0): ?>
     <div class="alert alert-info">
-        <strong><?= $pendingUsers ?></strong> usuario(s) pendiente(s) de aprobacion.
+        <strong><?= $pendingUsers ?></strong> usuario(s) pendiente(s) de aprobación.
         <a href="<?= url('admin/usuarios.php') ?>" style="margin-left:8px">Revisar &rarr;</a>
     </div>
 <?php endif; ?>
@@ -178,18 +182,30 @@ $page_title = 'Dashboard';
 <!-- Stats -->
 <div class="stats-grid">
     <div class="stat-card stat-open">
+        <span class="stat-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H5.2L4 17.2z"/><path d="M8 8h8M8 11h5"/></svg>
+        </span>
         <div class="stat-number"><?= (int) ($stats['abiertos'] ?? 0) ?></div>
         <div class="stat-label">Abiertos</div>
     </div>
     <div class="stat-card stat-progress">
+        <span class="stat-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+        </span>
         <div class="stat-number"><?= (int) ($stats['en_progreso'] ?? 0) ?></div>
-        <div class="stat-label">En Progreso</div>
+        <div class="stat-label">En progreso</div>
     </div>
     <div class="stat-card stat-urgent">
+        <span class="stat-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </span>
         <div class="stat-number"><?= (int) ($stats['urgentes'] ?? 0) ?></div>
         <div class="stat-label">Urgentes</div>
     </div>
     <div class="stat-card">
+        <span class="stat-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/></svg>
+        </span>
         <div class="stat-number"><?= (int) ($stats['total'] ?? 0) ?></div>
         <div class="stat-label">Total</div>
     </div>
@@ -197,23 +213,23 @@ $page_title = 'Dashboard';
 
 <!-- Charts (collapsible) -->
 <details class="card mb-6">
-    <summary class="card-header" style="cursor:pointer;user-select:none"><h3>Estadisticas</h3></summary>
+    <summary class="card-header" style="cursor:pointer;user-select:none"><h3>Estadísticas</h3></summary>
     <div class="card-body">
         <div class="charts-grid">
             <div class="card" style="box-shadow:none;padding:0;margin:0">
-                <div class="card-header"><h3>Tickets por Mes</h3></div>
+                <div class="card-header"><h3>Tickets por mes</h3></div>
                 <div class="card-body">
                     <canvas id="chartMeses" height="200"></canvas>
                 </div>
             </div>
             <div class="card" style="box-shadow:none;padding:0;margin:0">
-                <div class="card-header"><h3>Por Estado</h3></div>
+                <div class="card-header"><h3>Por estado</h3></div>
                 <div class="card-body">
                     <canvas id="chartEstado" height="200"></canvas>
                 </div>
             </div>
             <div class="card" style="box-shadow:none;padding:0;margin:0">
-                <div class="card-header"><h3>Por Prioridad</h3></div>
+                <div class="card-header"><h3>Por prioridad</h3></div>
                 <div class="card-body">
                     <canvas id="chartPrioridad" height="200"></canvas>
                 </div>
@@ -239,7 +255,7 @@ var chartData = {
                     <select name="estado" class="form-control">
                         <option value="">Todos los estados</option>
                         <option value="abierto" <?= $filtro_estado === 'abierto' ? 'selected' : '' ?>>Abierto</option>
-                        <option value="en_progreso" <?= $filtro_estado === 'en_progreso' ? 'selected' : '' ?>>En Progreso</option>
+                        <option value="en_progreso" <?= $filtro_estado === 'en_progreso' ? 'selected' : '' ?>>En progreso</option>
                         <option value="resuelto" <?= $filtro_estado === 'resuelto' ? 'selected' : '' ?>>Resuelto</option>
                         <option value="cerrado" <?= $filtro_estado === 'cerrado' ? 'selected' : '' ?>>Cerrado</option>
                     </select>
@@ -255,7 +271,7 @@ var chartData = {
                 </div>
                 <div class="form-group" style="margin-bottom:0;min-width:160px">
                     <select name="categoria_id" class="form-control">
-                        <option value="">Todas las categorias</option>
+                        <option value="">Todas las categorías</option>
                         <?php foreach ($categorias as $cat): ?>
                             <option value="<?= (int) $cat['id'] ?>" <?= $filtro_categoria === (int) $cat['id'] ? 'selected' : '' ?>><?= htmlspecialchars($cat['nombre']) ?></option>
                         <?php endforeach; ?>
@@ -300,7 +316,7 @@ var chartData = {
 <?php
 $estados_config = [
     'abierto'     => ['label' => 'Abierto',     'badge' => 'badge-abierto'],
-    'en_progreso' => ['label' => 'En Progreso', 'badge' => 'badge-en_progreso'],
+    'en_progreso' => ['label' => 'En progreso', 'badge' => 'badge-en_progreso'],
     'resuelto'    => ['label' => 'Resuelto',    'badge' => 'badge-resuelto'],
     'cerrado'     => ['label' => 'Cerrado',     'badge' => 'badge-cerrado'],
 ];
@@ -315,9 +331,9 @@ $estados_config = [
             <div class="kanban-column-body sortable-container" data-estado="<?= $estado_key ?>">
                 <?php if (count($tickets_por_estado[$estado_key]) === 0): ?>
                     <?php if ($filtro_estado !== '' || $filtro_prioridad !== '' || $filtro_categoria > 0 || $busqueda !== ''): ?>
-                        <p class="text-muted text-small" style="text-align:center;padding:24px 0">Sin resultados para estos filtros</p>
+                        <p class="kanban-empty">Sin resultados para estos filtros</p>
                     <?php else: ?>
-                        <p class="text-muted text-small" style="text-align:center;padding:24px 0">Sin tickets</p>
+                        <p class="kanban-empty">Sin tickets</p>
                     <?php endif; ?>
                 <?php else: ?>
                     <?php foreach ($tickets_por_estado[$estado_key] as $ticket): ?>
