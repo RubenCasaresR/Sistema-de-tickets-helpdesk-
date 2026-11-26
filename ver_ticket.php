@@ -5,6 +5,7 @@ require_once __DIR__ . '/tareas_helper.php';
 requiereAutenticacion();
 
 $pdo = obtenerConexion();
+$stateService = new TicketStateService($pdo);
 
 $ticket_id = (int) ($_GET['id'] ?? 0);
 if ($ticket_id <= 0) {
@@ -37,6 +38,7 @@ if ($_SESSION['rol'] === 'cliente' && (int) $ticket['creador_id'] !== $_SESSION[
 
 $is_staff = in_array($_SESSION['rol'], ['soporte', 'admin'], true);
 $is_admin = $_SESSION['rol'] === 'admin';
+$ticket_cerrado = $ticket['estado'] === 'cerrado';
 
 // ---- Procesar formularios ----
 $error = '';
@@ -64,8 +66,9 @@ if ($is_staff && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']
                 exit;
             }
             $error = $resultado['error'] ?? 'No se pudo actualizar el estado.';
+        } else {
+            $error = 'Estado invalido.';
         }
-        $error = 'Estado invalido.';
     } elseif ($is_admin && $_POST['accion'] === 'asignar') {
         $asignado_id = (int) ($_POST['asignado_id'] ?? 0);
         if ($asignado_id > 0) {
@@ -109,34 +112,47 @@ if (!$is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']
 
     if (!validarTokenCSRF($csrf_token)) {
         $error = 'Token de seguridad invalido.';
+    } elseif ($ticket_cerrado) {
+        http_response_code(409);
+        $error = 'No se pueden agregar comentarios a un ticket cerrado.';
     } elseif (trim(strip_tags($mensaje)) === '') {
         $error = 'El mensaje no puede estar vacio.';
     } else {
         $mensaje = sanitizarDescripcion($mensaje);
         $es_interna = normalizarEsInterna($_POST['es_interna'] ?? 0, $_SESSION['rol']);
 
-        $ins = $pdo->prepare('INSERT INTO comentarios_ticket (ticket_id, usuario_id, mensaje, es_interna) VALUES (:ticket_id, :usuario_id, :mensaje, :es_interna)');
-        $ins->execute([
-            ':ticket_id'   => $ticket_id,
-            ':usuario_id'  => $_SESSION['usuario_id'],
-            ':mensaje'     => $mensaje,
-            ':es_interna'  => $es_interna,
-        ]);
+        try {
+            $pdo->beginTransaction();
 
-        // Si esta abierto y el staff comenta, pasar a en_progreso automaticamente
-        if ($is_staff && $ticket['estado'] === 'abierto') {
-            $pdo->prepare('UPDATE tickets SET estado = \'en_progreso\' WHERE id = :id')->execute([':id' => $ticket_id]);
-            registrarHistorialTicket($pdo, $ticket_id, $_SESSION['usuario_id'], 'estado', 'Estado cambiado a en_progreso (staff comento)');
-        }
+            $ins = $pdo->prepare('INSERT INTO comentarios_ticket (ticket_id, usuario_id, mensaje, es_interna) VALUES (:ticket_id, :usuario_id, :mensaje, :es_interna)');
+            $ins->execute([
+                ':ticket_id'   => $ticket_id,
+                ':usuario_id'  => $_SESSION['usuario_id'],
+                ':mensaje'     => $mensaje,
+                ':es_interna'  => $es_interna,
+            ]);
 
-        // Registrar primera respuesta publica del staff para SLA
-        if ($is_staff && !$es_interna && empty($ticket['primera_respuesta_at'])) {
-            $pdo->prepare('UPDATE tickets SET primera_respuesta_at = :fecha WHERE id = :id AND primera_respuesta_at IS NULL')
-                ->execute([':fecha' => date('Y-m-d H:i:s'), ':id' => $ticket_id]);
+            if ($is_staff) {
+                $transicion = $stateService->avanzarAEnProgresoSiAbierto($ticket_id, (int) $_SESSION['usuario_id'], 'comentario');
+                if (empty($transicion['success'])) {
+                    throw new RuntimeException($transicion['error'] ?? 'No se pudo actualizar el ticket.');
+                }
+                if (!$es_interna) {
+                    $stateService->marcarPrimeraRespuesta($ticket_id);
+                }
+            }
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Error al registrar comentario de ticket: ' . $e->getMessage());
+            $error = 'No se pudo registrar el comentario.';
         }
 
         // Notificar por correo
-        if (!$es_interna && file_exists(__DIR__ . '/helpers/mailer.php')) {
+        if ($error === '' && !$es_interna && file_exists(__DIR__ . '/helpers/mailer.php')) {
             require_once __DIR__ . '/helpers/mailer.php';
             $autor = $_SESSION['nombre'] ?? 'Usuario';
             if ($is_staff) {
@@ -160,8 +176,10 @@ if (!$is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']
             }
         }
 
-        redirect('ver_ticket.php?id=' . $ticket_id);
-        exit;
+        if ($error === '') {
+            redirect('ver_ticket.php?id=' . $ticket_id);
+            exit;
+        }
     }
 }
 
@@ -185,6 +203,12 @@ try {
 
 // Si es AJAX y se envio un comentario, devolver solo el HTML del contenedor de comentarios
 if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']) && $_POST['accion'] === 'comentar') {
+    if ($ticket_cerrado) {
+        http_response_code(409);
+        echo '<p class="text-danger">No se pueden agregar comentarios a un ticket cerrado.</p>';
+        exit;
+    }
+
     $csrf_token = $_POST['csrf_token'] ?? '';
     $mensaje    = trim($_POST['mensaje'] ?? '');
 
@@ -192,22 +216,36 @@ if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])
         $mensaje = sanitizarDescripcion($mensaje);
         $es_interna = normalizarEsInterna($_POST['es_interna'] ?? 0, $_SESSION['rol']);
 
-        $ins = $pdo->prepare('INSERT INTO comentarios_ticket (ticket_id, usuario_id, mensaje, es_interna) VALUES (:ticket_id, :usuario_id, :mensaje, :es_interna)');
-        $ins->execute([
-            ':ticket_id'   => $ticket_id,
-            ':usuario_id'  => $_SESSION['usuario_id'],
-            ':mensaje'     => $mensaje,
-            ':es_interna'  => $es_interna,
-        ]);
+        try {
+            $pdo->beginTransaction();
 
-        if ($is_staff && $ticket['estado'] === 'abierto') {
-            $pdo->prepare('UPDATE tickets SET estado = \'en_progreso\' WHERE id = :id')->execute([':id' => $ticket_id]);
-            registrarHistorialTicket($pdo, $ticket_id, $_SESSION['usuario_id'], 'estado', 'Estado cambiado a en_progreso (staff comento)');
-        }
+            $ins = $pdo->prepare('INSERT INTO comentarios_ticket (ticket_id, usuario_id, mensaje, es_interna) VALUES (:ticket_id, :usuario_id, :mensaje, :es_interna)');
+            $ins->execute([
+                ':ticket_id'   => $ticket_id,
+                ':usuario_id'  => $_SESSION['usuario_id'],
+                ':mensaje'     => $mensaje,
+                ':es_interna'  => $es_interna,
+            ]);
 
-        if ($is_staff && !$es_interna && empty($ticket['primera_respuesta_at'])) {
-            $pdo->prepare('UPDATE tickets SET primera_respuesta_at = :fecha WHERE id = :id AND primera_respuesta_at IS NULL')
-                ->execute([':fecha' => date('Y-m-d H:i:s'), ':id' => $ticket_id]);
+            if ($is_staff) {
+                $transicion = $stateService->avanzarAEnProgresoSiAbierto($ticket_id, (int) $_SESSION['usuario_id'], 'comentario');
+                if (empty($transicion['success'])) {
+                    throw new RuntimeException($transicion['error'] ?? 'No se pudo actualizar el ticket.');
+                }
+                if (!$es_interna) {
+                    $stateService->marcarPrimeraRespuesta($ticket_id);
+                }
+            }
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Error al registrar comentario AJAX de ticket: ' . $e->getMessage());
+            http_response_code(500);
+            echo '<p class="text-danger">No se pudo registrar el comentario.</p>';
+            exit;
         }
 
         if (!$es_interna && file_exists(__DIR__ . '/helpers/mailer.php')) {
@@ -246,7 +284,7 @@ if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])
     ?>
     <div class="comment-thread" data-last-id="<?= !empty($comentarios) ? (int) end($comentarios)['id'] : 0 ?>">
         <?php if (count($comentarios) === 0): ?>
-            <p class="text-muted">No hay avances registrados aun.</p>
+            <p class="text-muted">Aún no hay avances registrados.</p>
         <?php else: ?>
             <?php foreach ($comentarios as $com): ?>
                 <div class="comment<?= (int) $com['usuario_id'] === (int) $ticket['asignado_id'] ? ' assigned' : '' ?><?= !empty($com['es_interna']) ? ' is-interna' : '' ?>">
@@ -263,20 +301,20 @@ if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])
                                 <span class="comment-role-badge assigned-badge">Responsable</span>
                             <?php endif; ?>
                             <?php if (!empty($com['es_interna'])): ?>
-                                <span class="comment-role-badge" style="background:#dc2626;color:#fff">Interna</span>
+                                <span class="comment-role-badge is-interna">Interna</span>
                             <?php endif; ?>
                             <?php if (!empty($com['es_split_origen'])): ?>
-                                <span class="comment-role-badge" style="background:#6366f1;color:#fff">Split</span>
+                                <span class="comment-role-badge is-split">Split</span>
                             <?php endif; ?>
                             <span class="comment-date"><?= htmlspecialchars(date('d/m/Y H:i', strtotime($com['fecha']))) ?></span>
                         </div>
                         <div class="comment-text"><?= sanitizarDescripcion($com['mensaje']) ?></div>
-                        <?php if ($is_staff && empty($com['es_interna'])): ?>
+                        <?php if ($is_staff && empty($com['es_interna']) && !$ticket_cerrado): ?>
                         <div class="comment-actions" style="margin-top:8px">
                             <button type="button" class="btn btn-outline btn-sm split-ticket-btn"
                                     data-comentario-id="<?= (int) $com['id'] ?>"
                                     data-ticket-id="<?= (int) $ticket_id ?>"
-                                    title="Convertir este comentario en un ticket nuevo">↗ Split</button>
+                                    title="Convertir este comentario en un ticket nuevo">Dividir</button>
                         </div>
                         <?php endif; ?>
                     </div>
@@ -285,6 +323,9 @@ if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])
         <?php endif; ?>
     </div>
 
+            <?php if ($ticket_cerrado): ?>
+                <p class="text-muted">El ticket está cerrado y no admite nuevos comentarios.</p>
+            <?php else: ?>
             <div class="comment-form">
                 <form method="post" action="" id="formComentario">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
@@ -292,7 +333,7 @@ if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])
                     <?php if ($is_staff && count($respuestas_predefinidas) > 0): ?>
                     <div class="form-group" style="margin-bottom:8px">
                         <select id="cannedResponseSelect" class="form-control" style="font-size:0.8rem">
-                            <option value="">— Insertar respuesta predefinida —</option>
+                            <option value="">Insertar respuesta predefinida</option>
                             <?php foreach ($respuestas_predefinidas as $rp): ?>
                                 <option value="<?= htmlspecialchars($rp['contenido'], ENT_QUOTES) ?>"><?= htmlspecialchars($rp['titulo']) ?></option>
                             <?php endforeach; ?>
@@ -307,12 +348,13 @@ if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])
                     <div class="form-group" style="margin-top:10px">
                         <label class="flex gap-2" style="align-items:center;cursor:pointer;font-weight:400">
                             <input type="checkbox" name="es_interna" value="1">
-                            <span>Nota interna (solo visible para staff)</span>
+                            <span class="inline-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Nota interna (solo visible para staff)</span>
                         </label>
                     </div>
-                    <button type="submit" class="btn btn-primary">Registrar Avance</button>
+                    <button type="submit" class="btn btn-primary">Registrar avance</button>
                 </form>
             </div>
+            <?php endif; ?>
     <?php
     exit;
 }
@@ -320,6 +362,7 @@ if ($is_ajax && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion'])
 // Recargar ticket despues de modificaciones
 $stmt->execute([':id' => $ticket_id]);
 $ticket = $stmt->fetch();
+$ticket_cerrado = $ticket['estado'] === 'cerrado';
 
 $comStmt->execute([':ticket_id' => $ticket_id]);
 $comentarios = $comStmt->fetchAll();
@@ -369,13 +412,12 @@ if (empty($ticket['primera_respuesta_at'])) {
     $prStmt = $pdo->prepare("
         SELECT MIN(c.fecha) AS fecha FROM comentarios_ticket c
         JOIN usuarios u ON u.id = c.usuario_id
-        WHERE c.ticket_id = :id AND u.rol IN ('soporte', 'admin')
+        WHERE c.ticket_id = :id AND u.rol IN ('soporte', 'admin') AND c.es_interna = 0
     ");
     $prStmt->execute([':id' => $ticket_id]);
     $prRow = $prStmt->fetch();
     if (!empty($prRow['fecha'])) {
-        $pdo->prepare('UPDATE tickets SET primera_respuesta_at = :fecha WHERE id = :id AND primera_respuesta_at IS NULL')
-            ->execute([':fecha' => $prRow['fecha'], ':id' => $ticket_id]);
+        $stateService->marcarPrimeraRespuesta($ticket_id, (string) $prRow['fecha']);
         $ticket['primera_respuesta_at'] = $prRow['fecha'];
     }
 }
@@ -401,14 +443,15 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
 <?php endif; ?>
 
 <div class="page-header">
-    <a href="<?= $is_staff ? url('panel_admin.php') : url('mis_tickets.php') ?>" class="btn btn-outline btn-sm mb-4">&larr; Volver</a>
-    <div class="flex-between">
+    <a href="<?= $is_staff ? url('panel_admin.php') : url('mis_tickets.php') ?>" class="back-link">&larr; Volver</a>
+    <div class="flex-between ticket-title-row">
         <div>
+            <span class="page-kicker">Detalle del ticket</span>
             <h1>Ticket <?= htmlspecialchars($ticket['folio']) ?></h1>
             <p><?= htmlspecialchars($ticket['titulo']) ?></p>
         </div>
         <?php if ($sla_vencido): ?>
-            <span class="badge sla-violated">SLA Vencido</span>
+            <span class="badge sla-violated">SLA vencido</span>
         <?php endif; ?>
     </div>
     <?php if ($is_staff): ?>
@@ -418,10 +461,10 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
 
 <div class="split-layout">
     <!-- Left: Ticket Info + Comments -->
-    <div>
+    <div class="ticket-col-main">
         <div class="card mb-6">
             <div class="card-header">
-                <h3>Detalle del Ticket</h3>
+                <h3>Detalle del ticket</h3>
                 <div class="flex gap-2">
                     <span class="badge badge-<?= htmlspecialchars($ticket['estado']) ?>">
                         <?= htmlspecialchars(ucfirst(str_replace('_', ' ', $ticket['estado']))) ?>
@@ -445,11 +488,11 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
             </div>
         </div>
 
-        <!-- Tareas Vinculadas -->
+        <!-- Tareas vinculadas -->
         <?php if ($is_staff && count($tareas_vinculadas) > 0): ?>
         <div class="card mt-6">
             <div class="card-header">
-                <h3>Tareas Vinculadas (<?= count($tareas_vinculadas) ?>)</h3>
+                <h3>Tareas vinculadas (<?= count($tareas_vinculadas) ?>)</h3>
             </div>
             <div class="card-body">
                 <div class="linked-tasks-list">
@@ -479,21 +522,25 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
         <!-- File Upload -->
         <div class="card mt-6">
             <div class="card-header">
-                <h3>Archivos Adjuntos</h3>
+                <h3>Archivos adjuntos</h3>
                 <?php if (count($archivos) > 0): ?>
                     <span class="badge badge-cerrado"><?= count($archivos) ?> archivo(s)</span>
                 <?php endif; ?>
             </div>
             <div class="card-body">
+                <?php if ($ticket_cerrado): ?>
+                    <p class="text-muted">El ticket está cerrado y no admite nuevos archivos.</p>
+                <?php else: ?>
                 <div class="drop-zone" data-ticket-id="<?= (int) $ticket_id ?>" data-preview="filePreviewList-<?= (int) $ticket_id ?>">
                     <div class="drop-icon">
                         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                     </div>
-                    <div class="drop-text">Arrastra archivos aqui o haz clic para seleccionar</div>
-                    <div class="drop-hint">PDF, imagenes, documentos — Max. 10 MB por archivo</div>
+                    <div class="drop-text">Arrastra archivos aquí o haz clic para seleccionar</div>
+                    <div class="drop-hint">PDF, im&aacute;genes, documentos &middot; M&aacute;ximo 10 MB por archivo</div>
                     <input type="file" multiple accept="image/*,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/zip,application/x-rar-compressed,text/plain" style="display:none">
                 </div>
                 <div class="file-preview-list" id="filePreviewList-<?= (int) $ticket_id ?>"></div>
+                <?php endif; ?>
 
                 <?php if (count($archivos) > 0): ?>
                 <div class="file-gallery">
@@ -506,11 +553,17 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
                         ?>
                         <div class="file-gallery-item-wrapper">
                             <a href="<?= $url ?>" class="file-gallery-item" target="_blank" title="<?= htmlspecialchars($archivo['nombre_original']) ?>">
-                                <span class="file-icon-sm"><?= $es_imagen ? '🖼️' : '📎' ?></span>
+                                <span class="file-icon-sm" aria-hidden="true">
+                                    <?php if ($es_imagen): ?>
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                                    <?php else: ?>
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                                    <?php endif; ?>
+                                </span>
                                 <span><?= htmlspecialchars($archivo['nombre_original']) ?></span>
                                 <span class="text-muted text-small">(<?= round($archivo['tamano'] / 1024) ?> KB)</span>
                             </a>
-                            <?php if ($puede_eliminar): ?>
+                            <?php if ($puede_eliminar && !$ticket_cerrado): ?>
                                 <button type="button" class="file-delete-btn" data-file-id="<?= (int) $archivo['id'] ?>" data-filename="<?= htmlspecialchars($archivo['nombre_original']) ?>" title="Eliminar archivo">&times;</button>
                             <?php endif; ?>
                         </div>
@@ -523,11 +576,11 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
         <!-- Comments -->
         <div class="card mt-6">
             <div class="card-header">
-                <h3>Bitacora de Avances (<?= count($comentarios) ?>)</h3>
+                <h3>Bitácora de avances (<?= count($comentarios) ?>)</h3>
             </div>
             <div class="card-body" id="listaComentarios">
                 <?php if (count($comentarios) === 0): ?>
-<p class="text-muted">No hay avances registrados aun.</p>
+<p class="text-muted">Aún no hay avances registrados.</p>
                 <?php else: ?>
                     <div class="comment-thread" data-last-id="<?= !empty($comentarios) ? (int) end($comentarios)['id'] : 0 ?>">
                         <?php foreach ($comentarios as $com): ?>
@@ -545,20 +598,20 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
                                             <span class="comment-role-badge assigned-badge">Responsable</span>
                                         <?php endif; ?>
                                         <?php if (!empty($com['es_interna'])): ?>
-                                            <span class="comment-role-badge" style="background:#dc2626;color:#fff">Interna</span>
+                                            <span class="comment-role-badge is-interna">Interna</span>
                                         <?php endif; ?>
                                         <?php if (!empty($com['es_split_origen'])): ?>
-                                            <span class="comment-role-badge" style="background:#6366f1;color:#fff">Split</span>
+                                            <span class="comment-role-badge is-split">Split</span>
                                         <?php endif; ?>
                                         <span class="comment-date"><?= htmlspecialchars(date('d/m/Y H:i', strtotime($com['fecha']))) ?></span>
                                     </div>
                                     <div class="comment-text"><?= sanitizarDescripcion($com['mensaje']) ?></div>
-                                    <?php if ($is_staff && empty($com['es_interna'])): ?>
+                                    <?php if ($is_staff && empty($com['es_interna']) && !$ticket_cerrado): ?>
                                     <div class="comment-actions" style="margin-top:8px">
                                         <button type="button" class="btn btn-outline btn-sm split-ticket-btn"
                                                 data-comentario-id="<?= (int) $com['id'] ?>"
                                                 data-ticket-id="<?= (int) $ticket_id ?>"
-                                                title="Convertir este comentario en un ticket nuevo">↗ Split</button>
+                                                title="Convertir este comentario en un ticket nuevo">Dividir</button>
                                     </div>
                                     <?php endif; ?>
                                 </div>
@@ -568,6 +621,9 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
                 <?php endif; ?>
 
                 <!-- Comment Form -->
+                <?php if ($ticket_cerrado): ?>
+                    <p class="text-muted">El ticket está cerrado y no admite nuevos comentarios.</p>
+                <?php else: ?>
                 <div class="comment-form">
                     <form method="post" action="" id="formComentario">
                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
@@ -576,7 +632,7 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
                         <?php if ($is_staff && count($respuestas_predefinidas) > 0): ?>
                         <div class="form-group" style="margin-bottom:8px">
                             <select id="cannedResponseSelect" class="form-control" style="font-size:0.8rem">
-                                <option value="">— Insertar respuesta predefinida —</option>
+                                <option value="">Insertar respuesta predefinida</option>
                                 <?php foreach ($respuestas_predefinidas as $rp): ?>
                                     <option value="<?= htmlspecialchars($rp['contenido'], ENT_QUOTES) ?>"><?= htmlspecialchars($rp['titulo']) ?></option>
                                 <?php endforeach; ?>
@@ -593,29 +649,30 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
                         <div class="form-group" style="margin-top:10px">
                             <label class="flex gap-2" style="align-items:center;cursor:pointer;font-weight:400">
                                 <input type="checkbox" name="es_interna" value="1">
-                                <span>🔒 Nota interna (solo visible para staff)</span>
+                                <span class="inline-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Nota interna (solo visible para staff)</span>
                             </label>
                         </div>
                         <?php endif; ?>
-                        <button type="submit" class="btn btn-primary">Registrar Avance</button>
+                        <button type="submit" class="btn btn-primary">Registrar avance</button>
                     </form>
                 </div>
+                <?php endif; ?>
             </div>
         </div>
 
         <!-- Historial -->
         <div class="card mt-6">
             <div class="card-header">
-                <h3>Historial de Actividad</h3>
+                <h3>Historial de actividad</h3>
             </div>
             <div class="card-body">
                 <?php if (count($historial) === 0): ?>
-                    <p class="text-muted">No hay actividad registrada.</p>
+                    <p class="text-muted">Aún no hay actividad registrada.</p>
                 <?php else: ?>
                     <div class="historial-list">
                     <?php foreach ($historial as $h): ?>
                         <div class="historial-item">
-                            <span class="historial-accion badge">
+                            <span class="historial-accion badge badge-no-dot">
                                 <?= htmlspecialchars(ucfirst($h['accion'])) ?>
                             </span>
                             <span class="historial-detalle"><?= htmlspecialchars($h['detalle'] ?? '') ?></span>
@@ -632,9 +689,9 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
 
     <?php if ($is_staff): ?>
     <!-- Right: Staff Panel -->
-    <div>
+    <div class="ticket-col-side">
         <div class="side-panel">
-            <h3>Informacion</h3>
+            <h3>Información</h3>
             <div class="info-row">
                 <span class="label">Folio</span>
                 <span class="value"><?= htmlspecialchars($ticket['folio']) ?></span>
@@ -661,7 +718,7 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
 
         <!-- Change Status -->
         <div class="side-panel mt-6">
-            <h3>Cambiar Estado</h3>
+            <h3>Cambiar estado</h3>
             <form method="post" action="">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
                 <input type="hidden" name="accion" value="cambiar_estado">
@@ -669,21 +726,21 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
                 <div class="form-group">
                     <select name="estado" class="form-control">
                         <option value="abierto" <?= $ticket['estado'] === 'abierto' ? 'selected' : '' ?>>Abierto</option>
-                        <option value="en_progreso" <?= $ticket['estado'] === 'en_progreso' ? 'selected' : '' ?>>En Progreso</option>
+                        <option value="en_progreso" <?= $ticket['estado'] === 'en_progreso' ? 'selected' : '' ?>>En progreso</option>
                         <option value="resuelto" <?= $ticket['estado'] === 'resuelto' ? 'selected' : '' ?>>Resuelto</option>
                         <?php if ($is_admin): ?>
                         <option value="cerrado" <?= $ticket['estado'] === 'cerrado' ? 'selected' : '' ?>>Cerrado</option>
                         <?php endif; ?>
                     </select>
                 </div>
-                <button type="submit" class="btn btn-primary btn-block btn-sm">Actualizar Estado</button>
+                <button type="submit" class="btn btn-primary btn-block btn-sm">Actualizar estado</button>
             </form>
         </div>
 
         <?php if ($is_admin): ?>
         <!-- Edit -->
         <div class="side-panel mt-6">
-            <a href="<?= url('editar_ticket.php?id=' . $ticket_id) ?>" class="btn btn-primary btn-block">Editar Ticket</a>
+            <a href="<?= url('editar_ticket.php?id=' . $ticket_id) ?>" class="btn btn-primary btn-block">Editar ticket</a>
         </div>
 
         <!-- Reassign -->
@@ -695,7 +752,7 @@ $page_title = 'Ticket ' . ($ticket['folio'] ?? '');
 
                 <div class="form-group">
                     <select name="asignado_id" class="form-control">
-                        <option value="0">— Sin asignar —</option>
+                        <option value="0">Sin asignar</option>
                         <?php foreach ($personal_staff as $staff): ?>
                             <option value="<?= (int) $staff['id'] ?>" <?= (int) $ticket['asignado_id'] === (int) $staff['id'] ? 'selected' : '' ?>>
                                 <?= htmlspecialchars($staff['nombre']) ?>
@@ -721,9 +778,9 @@ document.addEventListener('DOMContentLoaded', function() {
             if (select) {
                 var val = select.value;
                 var msgs = {
-                    'cerrado': '¿Cerrar este ticket definitivamente? No se podra reabrir.',
+                    'cerrado': '¿Cerrar este ticket definitivamente? No se podrá reabrir.',
                     'resuelto': '¿Marcar este ticket como resuelto?',
-                    'en_progreso': '¿Cambiar estado a En Progreso?',
+                    'en_progreso': '¿Cambiar estado a En progreso?',
                     'abierto': '¿Reabrir este ticket?'
                 };
                 if (msgs[val] && !confirm(msgs[val])) {
@@ -766,11 +823,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 } else {
                     if (window.showToast) showToast(data.error || 'Error', 'error');
                 }
-                if (btn) { btn.disabled = false; btn.textContent = 'Iniciar Timer'; }
+                if (btn) { btn.disabled = false; btn.textContent = 'Iniciar temporizador'; }
             })
             .catch(function() {
-                if (window.showToast) showToast('Error de conexion', 'error');
-                if (btn) { btn.disabled = false; btn.textContent = 'Iniciar Timer'; }
+                if (window.showToast) showToast('Error de conexión', 'error');
+                if (btn) { btn.disabled = false; btn.textContent = 'Iniciar temporizador'; }
             });
         }
     });
@@ -798,7 +855,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 var el = document.getElementById('presenciaIndicator');
                 if (!el) return;
                 if (data.usuarios && data.usuarios.length > 0) {
-                    el.textContent = '👤 ' + data.usuarios.join(', ') + ' está(n) viendo este ticket';
+                    el.textContent = data.usuarios.join(', ') + ' está(n) viendo este ticket';
                     el.style.display = 'block';
                 } else {
                     el.style.display = 'none';
@@ -837,7 +894,7 @@ document.addEventListener('DOMContentLoaded', function() {
             var comentarioId = btn.getAttribute('data-comentario-id');
             var ticketId = btn.getAttribute('data-ticket-id');
             if (!comentarioId || !ticketId) return;
-            if (!confirm('¿Convertir este comentario en un ticket nuevo? Se creara un ticket separado vinculado a este.')) return;
+            if (!confirm('¿Convertir este comentario en un ticket nuevo? Se creará un ticket separado vinculado a este.')) return;
 
             var formData = new FormData();
             formData.append('csrf_token', csrfToken);
@@ -858,13 +915,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 } else {
                     if (window.showToast) showToast(data.error || 'Error al dividir el ticket.', 'error');
                     btn.disabled = false;
-                    btn.textContent = '↗ Split';
+                    btn.textContent = 'Dividir';
                 }
             })
             .catch(function() {
-                if (window.showToast) showToast('Error de conexion.', 'error');
+                if (window.showToast) showToast('Error de conexión.', 'error');
                 btn.disabled = false;
-                btn.textContent = '↗ Split';
+                btn.textContent = 'Dividir';
             });
         }
     });

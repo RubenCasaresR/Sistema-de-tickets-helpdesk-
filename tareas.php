@@ -115,16 +115,20 @@ $tareasCalendario = [];
 if ($vista === 'calendario') {
     $tareasCalendario = obtenerTareasMes($pdo, $cal_anio, $cal_mes);
 }
-$page_title = 'Gestor de Tareas';
+$page_title = 'Gestor de tareas';
 ?>
 <?php require_once __DIR__ . '/includes/header.php'; ?>
 
 <div class="page-header flex-between">
     <div>
-        <h1>Gestor de Tareas</h1>
-        <p>Organiza y da seguimiento al trabajo del equipo</p>
+        <span class="page-kicker">Trabajo del equipo</span>
+        <h1>Gestor de tareas</h1>
+        <p>Organiza prioridades, responsables y fechas en una vista compartida.</p>
     </div>
-    <a href="<?= url('tarea_form.php') ?>" class="btn btn-primary">+ Nueva Tarea</a>
+    <a href="<?= url('tarea_form.php') ?>" class="btn btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Nueva tarea
+    </a>
 </div>
 
 <?php if ($success !== ''): ?>
@@ -135,24 +139,29 @@ $page_title = 'Gestor de Tareas';
 <?php endif; ?>
 
 <!-- Stats -->
-<div class="stats-grid">
+<div class="stats-grid stats-grid--five">
     <div class="stat-card">
+        <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span>
         <div class="stat-number"><?= $stats['total'] ?></div>
         <div class="stat-label">Total</div>
     </div>
     <div class="stat-card stat-open">
+        <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg></span>
         <div class="stat-number"><?= $stats['pendiente'] ?></div>
         <div class="stat-label">Pendientes</div>
     </div>
     <div class="stat-card stat-progress">
+        <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H5.2L4 17.2z"/><path d="M8 8h8M8 11h5"/></svg></span>
         <div class="stat-number"><?= $stats['en_progreso'] ?></div>
-        <div class="stat-label">En Progreso</div>
+        <div class="stat-label">En progreso</div>
     </div>
     <div class="stat-card stat-resolved">
+        <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
         <div class="stat-number"><?= $stats['completada_hoy'] ?></div>
-        <div class="stat-label">Completadas Hoy</div>
+        <div class="stat-label">Completadas hoy</div>
     </div>
     <div class="stat-card <?= $stats['vencidas'] > 0 ? 'stat-urgent' : '' ?>">
+        <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
         <div class="stat-number"><?= $stats['vencidas'] ?></div>
         <div class="stat-label">Vencidas</div>
     </div>
@@ -174,7 +183,7 @@ $page_title = 'Gestor de Tareas';
                     <option value="">Todos</option>
                     <option value="pendiente" <?= $filtro_estado === 'pendiente' ? 'selected' : '' ?>>Pendiente</option>
                     <option value="en_progreso" <?= $filtro_estado === 'en_progreso' ? 'selected' : '' ?>>En Progreso</option>
-                    <option value="en_revision" <?= $filtro_estado === 'en_revision' ? 'selected' : '' ?>>En Revision</option>
+                    <option value="en_revision" <?= $filtro_estado === 'en_revision' ? 'selected' : '' ?>>En revisión</option>
                     <option value="completada" <?= $filtro_estado === 'completada' ? 'selected' : '' ?>>Completada</option>
                     <option value="cancelada" <?= $filtro_estado === 'cancelada' ? 'selected' : '' ?>>Cancelada</option>
                 </select>
@@ -245,11 +254,11 @@ $page_title = 'Gestor de Tareas';
 <!-- ===================== KANBAN VIEW ===================== -->
 <div class="task-kanban-board" id="taskKanbanBoard" data-csrf-token="<?= htmlspecialchars($csrf_token) ?>">
     <?php
-    $columnas = [
-        'pendiente' => ['label' => 'Pendiente', 'icon' => '📋'],
-        'en_progreso' => ['label' => 'En Progreso', 'icon' => '⚙️'],
-        'en_revision' => ['label' => 'En Revision', 'icon' => '🔍'],
-        'completada' => ['label' => 'Completada', 'icon' => '✅'],
+        $columnas = [
+        'pendiente' => ['label' => 'Pendiente', 'icon' => '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>'],
+        'en_progreso' => ['label' => 'En progreso', 'icon' => '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12H5.2L4 17.2z"/><path d="M8 8h8M8 11h5"/></svg>'],
+        'en_revision' => ['label' => 'En revisión', 'icon' => '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'],
+        'completada' => ['label' => 'Completada', 'icon' => '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>'],
     ];
     foreach ($columnas as $est => $col):
         $cards = $tareasPorEstado[$est] ?? [];
@@ -257,7 +266,7 @@ $page_title = 'Gestor de Tareas';
     <div class="kanban-column task-column" data-estado="<?= $est ?>">
         <div class="kanban-column-header">
             <span><?= $col['icon'] ?> <?= $col['label'] ?></span>
-            <span class="badge badge-cerrado"><?= count($cards) ?></span>
+            <span class="badge badge-cerrado badge-no-dot"><?= count($cards) ?></span>
         </div>
         <div class="kanban-column-body task-column-body" data-estado="<?= $est ?>">
             <?php foreach ($cards as $tar): ?>
@@ -302,16 +311,16 @@ $page_title = 'Gestor de Tareas';
 <!-- ===================== TABLE VIEW ===================== -->
 <div class="card">
     <div class="table-container">
-        <table>
+        <table class="table">
             <thead>
                 <tr>
-                    <th>Titulo</th>
+                    <th>Título</th>
                     <th>Estado</th>
                     <th>Prioridad</th>
                     <th>Asignado</th>
                     <th>Etiquetas</th>
                     <th>Ticket</th>
-                    <th>Fecha limite</th>
+                    <th>Fecha límite</th>
                     <th>Acciones</th>
                 </tr>
             </thead>
@@ -405,10 +414,10 @@ foreach ($tareasCalendario as $tc) {
             <div class="calendar-day-header">Dom</div>
             <div class="calendar-day-header">Lun</div>
             <div class="calendar-day-header">Mar</div>
-            <div class="calendar-day-header">Mie</div>
+            <div class="calendar-day-header">Mié</div>
             <div class="calendar-day-header">Jue</div>
             <div class="calendar-day-header">Vie</div>
-            <div class="calendar-day-header">Sab</div>
+            <div class="calendar-day-header">Sáb</div>
             <?php for ($i = 0; $i < $dia_semana_inicio; $i++): ?>
                 <div class="calendar-day empty"></div>
             <?php endfor; ?>
@@ -429,7 +438,7 @@ foreach ($tareasCalendario as $tc) {
                             </a>
                         <?php endforeach; ?>
                         <?php if (count($tareas_dia) > 3): ?>
-                            <span class="cal-task-more">+<?= count($tareas_dia) - 3 ?> mas</span>
+                            <span class="cal-task-more">+<?= count($tareas_dia) - 3 ?> más</span>
                         <?php endif; ?>
                     </div>
                 </div>

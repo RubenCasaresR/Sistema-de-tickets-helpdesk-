@@ -1,7 +1,6 @@
 <?php
-/**
- * Helper functions for the Task Manager module
- */
+
+require_once __DIR__ . '/includes/ticket_state_service.php';
 
 function obtenerTareas(PDO $pdo, array $filtros = [], ?int $limite = null, int $offset = 0): array {
     $sql = 'SELECT t.*, c.nombre AS creador_nombre, a.nombre AS asignado_nombre,
@@ -283,42 +282,9 @@ function obtenerTareasMes(PDO $pdo, int $anio, int $mes): array {
     return $stmt->fetchAll();
 }
 
-function sincronizarEstadoTicketDesdeTarea(PDO $pdo, int $ticket_id, int $usuario_id, string $estado_tarea): void {
-    if ($ticket_id <= 0) return;
-
-    $stmt = $pdo->prepare('SELECT estado FROM tickets WHERE id = :id');
-    $stmt->execute([':id' => $ticket_id]);
-    $ticket = $stmt->fetch();
-    if (!$ticket) return;
-
-    // No reabrir ni degradar un ticket cerrado automaticamente.
-    if ($ticket['estado'] === 'cerrado') return;
-
-    // Solo la finalizacion de una tarea puede resolver; nunca reabrir por tareas pendientes.
-    if ($estado_tarea !== 'completada') {
-        if ($estado_tarea === 'en_progreso' && $ticket['estado'] === 'abierto') {
-            $pdo->prepare('UPDATE tickets SET estado = :estado WHERE id = :id')
-                ->execute([':estado' => 'en_progreso', ':id' => $ticket_id]);
-            if (function_exists('registrarHistorialTicket')) {
-                registrarHistorialTicket($pdo, $ticket_id, $usuario_id, 'estado', 'Estado sincronizado a en_progreso desde tarea vinculada');
-            }
-        }
-        return;
-    }
-
-    // Verificar que todas las tareas vinculadas esten completadas o canceladas.
-    $st = $pdo->prepare("SELECT COUNT(*) FROM tareas WHERE ticket_id = :ticket_id AND estado NOT IN ('completada','cancelada')");
-    $st->execute([':ticket_id' => $ticket_id]);
-    $pendientes = (int) $st->fetchColumn();
-    if ($pendientes > 0) return;
-
-    if ($ticket['estado'] !== 'resuelto') {
-        $pdo->prepare('UPDATE tickets SET estado = :estado, fecha_resolucion = COALESCE(fecha_resolucion, :fecha) WHERE id = :id')
-            ->execute([':estado' => 'resuelto', ':fecha' => date('Y-m-d H:i:s'), ':id' => $ticket_id]);
-        if (function_exists('registrarHistorialTicket')) {
-            registrarHistorialTicket($pdo, $ticket_id, $usuario_id, 'estado', 'Estado sincronizado a resuelto desde tareas vinculadas');
-        }
-    }
+function sincronizarEstadoTicketDesdeTarea(PDO $pdo, int $ticket_id, int $usuario_id, string $estado_tarea, ?int $tarea_id = null): array {
+    $servicio = new TicketStateService($pdo);
+    return $servicio->sincronizarDesdeTarea($ticket_id, $usuario_id, $estado_tarea, $tarea_id);
 }
 
 function renderEstadoBadge(string $estado): string {

@@ -38,8 +38,15 @@ try {
         exit;
     }
 
+    if (!empty($comentario['es_interna'])) {
+        $pdo->rollBack();
+        http_response_code(409);
+        echo json_encode(['success' => false, 'error' => 'No se puede dividir una nota interna.']);
+        exit;
+    }
+
     // Obtener ticket origen
-    $stmt = $pdo->prepare('SELECT * FROM tickets WHERE id = :id');
+    $stmt = $pdo->prepare('SELECT * FROM tickets WHERE id = :id FOR UPDATE');
     $stmt->execute([':id' => $ticket_origen_id]);
     $ticket_origen = $stmt->fetch();
 
@@ -50,17 +57,51 @@ try {
         exit;
     }
 
+    if ($ticket_origen['estado'] === 'cerrado') {
+        $pdo->rollBack();
+        http_response_code(409);
+        echo json_encode(['success' => false, 'error' => 'No se puede dividir un ticket cerrado.']);
+        exit;
+    }
+
+    $splitExistente = $pdo->prepare('SELECT ticket_nuevo_id FROM ticket_split WHERE comentario_id = :comentario_id LIMIT 1');
+    $splitExistente->execute([':comentario_id' => $comentario_id]);
+    $nuevo_ticket_id = (int) $splitExistente->fetchColumn();
+    if ($nuevo_ticket_id > 0) {
+        $pdo->commit();
+        echo json_encode([
+            'success' => true,
+            'nuevo_ticket_id' => $nuevo_ticket_id,
+            'redirect' => url('ver_ticket.php?id=' . $nuevo_ticket_id)
+        ]);
+        exit;
+    }
+
+    if (!empty($comentario['es_split_origen'])) {
+        $pdo->rollBack();
+        http_response_code(409);
+        echo json_encode(['success' => false, 'error' => 'Este comentario ya fue dividido previamente.']);
+        exit;
+    }
+
+    $tituloSplit = 'Split: ' . (string) $ticket_origen['titulo'];
+    if (function_exists('mb_substr')) {
+        $tituloSplit = mb_substr($tituloSplit, 0, 255, 'UTF-8');
+    } else {
+        $tituloSplit = substr($tituloSplit, 0, 255);
+    }
+
     // Crear nuevo ticket con el contenido del comentario
     $ins = $pdo->prepare('
         INSERT INTO tickets (titulo, descripcion, estado, prioridad, creador_id, asignado_id, categoria_id)
         VALUES (:titulo, :descripcion, :estado, :prioridad, :creador_id, :asignado_id, :categoria_id)
     ');
     $ins->execute([
-        ':titulo'       => 'Split: ' . $ticket_origen['titulo'],
+        ':titulo'       => $tituloSplit,
         ':descripcion'  => $comentario['mensaje'],
         ':estado'       => 'abierto',
         ':prioridad'    => $ticket_origen['prioridad'],
-        ':creador_id'   => (int) $comentario['usuario_id'],
+        ':creador_id'   => (int) $ticket_origen['creador_id'],
         ':asignado_id'  => $ticket_origen['asignado_id'],
         ':categoria_id' => $ticket_origen['categoria_id'],
     ]);
@@ -93,8 +134,27 @@ try {
         'nuevo_ticket_id' => $nuevo_ticket_id,
         'redirect' => url('ver_ticket.php?id=' . $nuevo_ticket_id)
     ]);
-} catch (Exception $e) {
-    $pdo->rollBack();
+} catch (Throwable $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    if ($e instanceof PDOException && (string) $e->getCode() === '23000') {
+        try {
+            $splitExistente = $pdo->prepare('SELECT ticket_nuevo_id FROM ticket_split WHERE comentario_id = :comentario_id LIMIT 1');
+            $splitExistente->execute([':comentario_id' => $comentario_id]);
+            $nuevo_ticket_id = (int) $splitExistente->fetchColumn();
+            if ($nuevo_ticket_id > 0) {
+                echo json_encode([
+                    'success' => true,
+                    'nuevo_ticket_id' => $nuevo_ticket_id,
+                    'redirect' => url('ver_ticket.php?id=' . $nuevo_ticket_id)
+                ]);
+                exit;
+            }
+        } catch (Throwable $lookupError) {
+            error_log('Error verificando split existente: ' . $lookupError->getMessage());
+        }
+    }
     error_log('Error en split ticket: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode(['success' => false, 'error' => 'Error interno al dividir el ticket.']);

@@ -36,6 +36,8 @@ if ($tarea_id <= 0 || !in_array($estado, ['pendiente', 'en_progreso', 'en_revisi
 }
 
 try {
+    $pdo->beginTransaction();
+
     if ($estado === 'completada') {
         $stmt = $pdo->prepare('UPDATE tareas SET estado = :estado, fecha_completada = COALESCE(fecha_completada, NOW()) WHERE id = :id');
     } else {
@@ -44,16 +46,22 @@ try {
     $stmt->execute([':estado' => $estado, ':id' => $tarea_id]);
     registrarHistorial($pdo, $tarea_id, $_SESSION['usuario_id'], 'estado', "Cambio estado a: {$estado}");
 
-    // Sincronizar estado del ticket vinculado
     $tareaStmt = $pdo->prepare('SELECT ticket_id FROM tareas WHERE id = :id');
     $tareaStmt->execute([':id' => $tarea_id]);
     $tarea = $tareaStmt->fetch();
     if ($tarea && !empty($tarea['ticket_id'])) {
-        sincronizarEstadoTicketDesdeTarea($pdo, (int) $tarea['ticket_id'], $_SESSION['usuario_id'], $estado);
+        $sync = sincronizarEstadoTicketDesdeTarea($pdo, (int) $tarea['ticket_id'], $_SESSION['usuario_id'], $estado, $tarea_id);
+        if (empty($sync['success'])) {
+            throw new RuntimeException($sync['error'] ?? 'No se pudo sincronizar el ticket.');
+        }
     }
 
+    $pdo->commit();
     echo json_encode(['success' => true]);
-} catch (PDOException $e) {
+} catch (Throwable $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
     error_log('Error ajax_tarea_estado: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode(['success' => false, 'error' => 'Error al actualizar']);

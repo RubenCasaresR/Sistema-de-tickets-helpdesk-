@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!validarTokenCSRF($csrf_token)) {
         $error = 'Token de seguridad invalido. Intente de nuevo.';
     } elseif ($titulo === '' || trim(strip_tags($descripcion)) === '') {
-        $error = 'El titulo y la descripcion son obligatorios.';
+        $error = 'El título y la descripción son obligatorios.';
     } elseif (!in_array($prioridad, ['baja', 'media', 'alta', 'urgente'], true)) {
         $error = 'Prioridad invalida.';
     } elseif ($asignado_id > 0) {
@@ -90,8 +90,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $folioStmt->execute([':id' => $new_ticket_id]);
             $folio = $folioStmt->fetch()['folio'] ?? ('TCK-' . str_pad((string) $new_ticket_id, 5, '0', STR_PAD_LEFT));
 
-            $pdo->commit();
             registrarHistorialTicket($pdo, $new_ticket_id, $_SESSION['usuario_id'], 'creacion', "Ticket {$folio} creado");
+            $pdo->commit();
 
             // Notificar por correo al staff
             $ticketData = [
@@ -118,20 +118,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $csrf_token = generarTokenCSRF();
-$page_title = 'Nuevo Ticket';
+$page_title = 'Nuevo ticket';
 ?>
 <?php require_once __DIR__ . '/includes/header.php'; ?>
 
 <div class="page-header">
-    <h1>Nuevo Ticket</h1>
-    <p>Crea una solicitud de soporte para que nuestro equipo pueda ayudarte.</p>
+    <span class="page-kicker">Nueva solicitud</span>
+    <h1>Nuevo ticket</h1>
+    <p>Cuéntanos qué necesitas y te ayudaremos a resolverlo.</p>
 </div>
 
 <!-- Base de Conocimientos: Búsqueda Predictiva -->
 <div class="card mb-6" id="kbSearchCard" style="max-width:860px">
     <div class="card-header">
-        <h3>Buscar en Base de Conocimientos</h3>
-        <span class="text-muted text-small">Encuentra respuestas rápidas antes de crear un ticket</span>
+        <h3>Busca antes de abrir un ticket</h3>
+        <span class="text-muted text-small">Puede que ya tengamos una respuesta para ti</span>
     </div>
     <div class="card-body">
         <div class="form-group mb-2">
@@ -143,17 +144,17 @@ $page_title = 'Nuevo Ticket';
 
 <style>
 .kb-results { display: flex; flex-direction: column; gap: 8px; }
-.kb-result-item { padding: 12px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); cursor: pointer; transition: var(--transition); }
-.kb-result-item:hover { border-color: var(--color-accent); background: var(--color-bg); }
-.kb-result-item .kb-result-title { font-weight: 600; font-size: 0.9rem; color: var(--color-text-primary); margin-bottom: 4px; }
-.kb-result-item .kb-result-excerpt { font-size: 0.82rem; color: var(--color-text-secondary); line-height: 1.5; }
-.kb-no-results { text-align: center; padding: 24px; color: var(--color-text-muted); font-size: 0.85rem; }
+.kb-result-item { padding: 12px 16px; border: 1px solid var(--hd-border); border-radius: 9px; cursor: pointer; transition: border-color 0.18s ease, background 0.18s ease; }
+.kb-result-item:hover { border-color: var(--hd-brand-500); background: var(--hd-brand-50); }
+.kb-result-item .kb-result-title { font-weight: 600; font-size: 0.9rem; color: var(--hd-text); margin-bottom: 4px; }
+.kb-result-item .kb-result-excerpt { font-size: 0.82rem; color: var(--hd-text-secondary); line-height: 1.5; }
+.kb-no-results { text-align: center; padding: 24px; color: var(--hd-text-muted); font-size: 0.85rem; }
 </style>
 
 <div class="card" style="max-width:860px">
     <div class="card-header">
-        <h3>Formulario de Solicitud</h3>
-        <span class="text-muted text-small">Completa los campos obligatorios</span>
+        <h3>Cuéntanos qué necesitas</h3>
+        <span class="text-muted text-small">Los campos marcados son obligatorios</span>
     </div>
     <div class="card-body">
         <?php if ($error !== ''): ?>
@@ -168,12 +169,12 @@ $page_title = 'Nuevo Ticket';
                 <span class="section-icon">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="8"/></svg>
                 </span>
-Informacion Basica
+Información básica
             </div>
 
             <div class="form-group">
-                <label for="titulo">Titulo</label>
-                <input type="text" id="titulo" name="titulo" class="form-control" placeholder="Resume tu solicitud en una linea" required value="<?= htmlspecialchars($titulo) ?>">
+                <label for="titulo">Título</label>
+                <input type="text" id="titulo" name="titulo" class="form-control" placeholder="Resume tu solicitud en una línea" required value="<?= htmlspecialchars($titulo) ?>">
             </div>
 
             <div class="form-group">
@@ -181,39 +182,37 @@ Informacion Basica
                 <div class="priority-picker" id="priorityPicker">
                     <label class="priority-option baja">
                         <input type="radio" name="prioridad" value="baja">
-                        <span class="priority-icon">📉</span>
+                        <span class="priority-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M8 13l4 4 4-4"/></svg></span>
                         <span class="priority-label">Baja</span>
                         <span class="priority-badge-dot" style="background:var(--badge-baja-bg)"></span>
-                        <span class="priority-check">✓</span>
+                        <span class="priority-check" aria-hidden="true"></span>
                     </label>
                     <label class="priority-option media selected">
                         <input type="radio" name="prioridad" value="media" checked>
-                        <span class="priority-icon">📊</span>
+                        <span class="priority-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg></span>
                         <span class="priority-label">Media</span>
                         <span class="priority-badge-dot" style="background:var(--badge-media-bg)"></span>
-                        <span class="priority-check">✓</span>
+                        <span class="priority-check" aria-hidden="true"></span>
                     </label>
                     <label class="priority-option alta">
                         <input type="radio" name="prioridad" value="alta">
-                        <span class="priority-icon">📈</span>
+                        <span class="priority-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 17V7M8 11l4-4 4 4"/></svg></span>
                         <span class="priority-label">Alta</span>
                         <span class="priority-badge-dot" style="background:var(--badge-alta-bg)"></span>
-                        <span class="priority-check">✓</span>
+                        <span class="priority-check" aria-hidden="true"></span>
                     </label>
                     <label class="priority-option urgente">
                         <input type="radio" name="prioridad" value="urgente">
-                        <span class="priority-icon">🚨</span>
+                        <span class="priority-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
                         <span class="priority-label">Urgente</span>
                         <span class="priority-badge-dot" style="background:var(--badge-urgente-bg)"></span>
-                        <span class="priority-check">✓</span>
+                        <span class="priority-check" aria-hidden="true"></span>
                     </label>
                 </div>
-            </div>
-
             <div class="form-group">
-                <label for="categoria_id">Categoria</label>
+                <label for="categoria_id">Categoría</label>
                 <select id="categoria_id" name="categoria_id" class="form-control">
-                    <option value="">— Sin categoria —</option>
+                    <option value="">Sin categoría</option>
                     <?php foreach ($categorias as $cat): ?>
                         <option value="<?= (int) $cat['id'] ?>"><?= htmlspecialchars($cat['nombre']) ?></option>
                     <?php endforeach; ?>
@@ -225,7 +224,7 @@ Informacion Basica
                 <span class="section-icon">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                 </span>
-Descripcion
+Descripción
             </div>
 
             <div class="quill-wrapper">
@@ -240,13 +239,13 @@ Descripcion
                 <span class="section-icon">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                 </span>
-Asignacion
+Asignación
             </div>
 
             <div class="form-group">
                 <label for="asignado_id">Asignar a</label>
                 <select id="asignado_id" name="asignado_id" class="form-control">
-                    <option value="0">— Sin asignar —</option>
+                    <option value="0">Sin asignar</option>
                     <?php foreach ($personal_staff as $staff): ?>
                         <option value="<?= (int) $staff['id'] ?>"><?= htmlspecialchars($staff['nombre']) ?></option>
                     <?php endforeach; ?>
@@ -256,10 +255,10 @@ Asignacion
             <?php endif; ?>
 
             <!-- Actions -->
-            <div class="flex gap-4" style="margin-top:28px;padding-top:24px;border-top:1px solid var(--color-border)">
-                <button type="submit" class="btn btn-primary" style="padding:10px 28px">
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:middle"><path d="M20 6L9 17l-5-5"/></svg>
-                    Crear Ticket
+                    Crear ticket
                 </button>
                 <a href="<?= url('mis_tickets.php') ?>" class="btn btn-outline">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:middle"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -327,7 +326,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         });
                         kbResults.style.display = 'flex';
                     } else {
-                        kbResults.innerHTML = '<div class="kb-no-results">No se encontraron artículos. Puedes continuar creando tu ticket.</div>';
+                        kbResults.innerHTML = '<div class="kb-no-results">No encontramos artículos relacionados. Puedes continuar con tu ticket.</div>';
                         kbResults.style.display = 'flex';
                     }
                 })

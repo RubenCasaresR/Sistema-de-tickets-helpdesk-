@@ -83,16 +83,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion']) && $_POST['
     } elseif (!in_array($nuevo_estado, ['pendiente', 'en_progreso', 'en_revision', 'completada', 'cancelada'])) {
         $_SESSION['error_message'] = 'Estado no valido.';
     } else {
-        $pdo->prepare('UPDATE tareas SET estado = :estado' . ($nuevo_estado === 'completada' ? ', fecha_completada = NOW()' : '') . ' WHERE id = :id')
-            ->execute([':estado' => $nuevo_estado, ':id' => $id]);
-        registrarHistorial($pdo, $id, $_SESSION['usuario_id'], 'estado', "Cambio estado a: {$nuevo_estado}");
+        try {
+            $pdo->beginTransaction();
 
-        // Sincronizar estado del ticket vinculado
-        if (!empty($tarea['ticket_id'])) {
-            sincronizarEstadoTicketDesdeTarea($pdo, (int) $tarea['ticket_id'], $_SESSION['usuario_id'], $nuevo_estado);
+            $pdo->prepare('UPDATE tareas SET estado = :estado' . ($nuevo_estado === 'completada' ? ', fecha_completada = NOW()' : '') . ' WHERE id = :id')
+                ->execute([':estado' => $nuevo_estado, ':id' => $id]);
+            registrarHistorial($pdo, $id, $_SESSION['usuario_id'], 'estado', "Cambio estado a: {$nuevo_estado}");
+
+            if (!empty($tarea['ticket_id'])) {
+                $sync = sincronizarEstadoTicketDesdeTarea($pdo, (int) $tarea['ticket_id'], $_SESSION['usuario_id'], $nuevo_estado, $id);
+                if (empty($sync['success'])) {
+                    throw new RuntimeException($sync['error'] ?? 'No se pudo sincronizar el ticket.');
+                }
+            }
+
+            $pdo->commit();
+            $_SESSION['success_message'] = 'Estado actualizado.';
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Error al cambiar estado de tarea: ' . $e->getMessage());
+            $_SESSION['error_message'] = 'Error al actualizar el estado.';
         }
-
-        $_SESSION['success_message'] = 'Estado actualizado.';
     }
     redirect('tarea_ver.php?id=' . $id);
     exit;

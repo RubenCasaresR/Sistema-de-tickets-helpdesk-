@@ -46,6 +46,25 @@ $todasEtiquetas = obtenerTodasEtiquetas($pdo);
 $ticketsStmt = $pdo->query("SELECT id, folio, titulo FROM tickets WHERE estado NOT IN ('cerrado','resuelto') ORDER BY fecha_creacion DESC LIMIT 50");
 $tickets = $ticketsStmt->fetchAll();
 
+$ticket_actual_id = $editar ? (int) ($tarea['ticket_id'] ?? 0) : 0;
+if ($ticket_actual_id > 0) {
+    $ticketActualEnLista = false;
+    foreach ($tickets as $ticketLista) {
+        if ((int) $ticketLista['id'] === $ticket_actual_id) {
+            $ticketActualEnLista = true;
+            break;
+        }
+    }
+    if (!$ticketActualEnLista) {
+        $stmtTicketActual = $pdo->prepare('SELECT id, folio, titulo FROM tickets WHERE id = :id');
+        $stmtTicketActual->execute([':id' => $ticket_actual_id]);
+        $ticketActual = $stmtTicketActual->fetch();
+        if ($ticketActual) {
+            array_unshift($tickets, $ticketActual);
+        }
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $csrf_token = $_POST['csrf_token'] ?? '';
     $titulo = trim($_POST['titulo'] ?? '');
@@ -68,6 +87,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($fecha_limite !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha_limite)) {
         $error = 'Fecha limite invalida.';
     } else {
+        if ($ticket_id > 0 && $ticket_id !== $ticket_actual_id) {
+            $stmtTicketDestino = $pdo->prepare('SELECT id, estado FROM tickets WHERE id = :id');
+            $stmtTicketDestino->execute([':id' => $ticket_id]);
+            $ticketDestino = $stmtTicketDestino->fetch();
+            if (!$ticketDestino) {
+                $error = 'El ticket seleccionado no existe.';
+            } elseif ($ticketDestino['estado'] === 'cerrado') {
+                $error = 'No se puede vincular una tarea a un ticket cerrado.';
+            }
+        }
+
+        if ($error === '') {
         try {
             $pdo->beginTransaction();
 
@@ -136,20 +167,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            $pdo->commit();
-
-            // Sincronizar estado del ticket vinculado
-            if ($ticket_id > 0) {
-                sincronizarEstadoTicketDesdeTarea($pdo, $ticket_id, $_SESSION['usuario_id'], $estado);
+            if ($ticket_actual_id > 0 && $ticket_actual_id !== $ticket_id) {
+                $stateService = new TicketStateService($pdo);
+                $recalc = $stateService->recalcularEstadoDesdeTareas($ticket_actual_id, (int) $_SESSION['usuario_id']);
+                if (empty($recalc['success'])) {
+                    throw new RuntimeException($recalc['error'] ?? 'No se pudo recalcular el ticket anterior.');
+                }
             }
+
+            if ($ticket_id > 0) {
+                $sync = sincronizarEstadoTicketDesdeTarea($pdo, $ticket_id, $_SESSION['usuario_id'], $estado, $tarea_id);
+                if (empty($sync['success'])) {
+                    throw new RuntimeException($sync['error'] ?? 'No se pudo sincronizar el ticket.');
+                }
+            }
+
+            $pdo->commit();
 
             $_SESSION['success_message'] = $editar ? 'Tarea actualizada correctamente.' : 'Tarea creada correctamente.';
             redirect('tarea_ver.php?id=' . $tarea_id);
             exit;
-        } catch (PDOException $e) {
-            $pdo->rollBack();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             error_log('Error tarea_form: ' . $e->getMessage());
             $error = 'Error al guardar la tarea. Intente de nuevo.';
+        }
         }
     }
 }

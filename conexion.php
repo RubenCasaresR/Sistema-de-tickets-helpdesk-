@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/vendor/autoload.php';
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/ticket_state_service.php';
 define('DB_CHARSET', 'utf8mb4');
 
 function obtenerConexion(): PDO
@@ -206,69 +207,30 @@ function normalizarEsInterna(mixed $solicitada, string $rol): int
 
 function cambiarEstadoTicket(PDO $pdo, int $ticket_id, string $nuevo_estado, int $usuario_id, ?string $nombre_usuario = null): array
 {
-    $estadosValidos = ['abierto', 'en_progreso', 'resuelto', 'cerrado'];
-    if (!in_array($nuevo_estado, $estadosValidos, true)) {
-        return ['success' => false, 'error' => 'Estado invalido.'];
-    }
-
-    $stmt = $pdo->prepare('SELECT estado, creador_id, asignado_id, folio FROM tickets WHERE id = :id');
-    $stmt->execute([':id' => $ticket_id]);
-    $ticket = $stmt->fetch();
-    if (!$ticket) {
-        return ['success' => false, 'error' => 'Ticket no encontrado.'];
-    }
-    if ($ticket['estado'] === $nuevo_estado) {
-        return ['success' => true, 'changed' => false];
-    }
-
-    $fecha_cierre = null;
-    $fecha_resolucion = null;
-    if ($nuevo_estado === 'cerrado') {
-        $fecha_cierre = date('Y-m-d H:i:s');
-        if (empty($ticket['fecha_resolucion'] ?? null)) {
-            $fecha_resolucion = $fecha_cierre;
-        }
-    } elseif ($nuevo_estado === 'resuelto') {
-        $fecha_resolucion = date('Y-m-d H:i:s');
-    }
-
-    $pdo->beginTransaction();
     try {
-        if ($nuevo_estado === 'cerrado') {
-            $upd = $pdo->prepare('UPDATE tickets SET estado = :estado, fecha_cierre = :fecha_cierre, fecha_resolucion = COALESCE(fecha_resolucion, :fecha_resolucion) WHERE id = :id');
-            $upd->execute([':estado' => $nuevo_estado, ':fecha_cierre' => $fecha_cierre, ':fecha_resolucion' => $fecha_resolucion, ':id' => $ticket_id]);
-        } elseif ($nuevo_estado === 'resuelto') {
-            $upd = $pdo->prepare('UPDATE tickets SET estado = :estado, fecha_resolucion = :fecha_resolucion, fecha_cierre = NULL WHERE id = :id');
-            $upd->execute([':estado' => $nuevo_estado, ':fecha_resolucion' => $fecha_resolucion, ':id' => $ticket_id]);
-        } else {
-            $upd = $pdo->prepare('UPDATE tickets SET estado = :estado, fecha_cierre = NULL WHERE id = :id');
-            $upd->execute([':estado' => $nuevo_estado, ':id' => $ticket_id]);
-        }
+        $servicio = new TicketStateService($pdo);
+        return $servicio->cambiarEstado($ticket_id, $nuevo_estado, $usuario_id, [
+            'origen' => 'manual',
+            'on_commit' => static function (array $resultado) use ($pdo, $ticket_id): void {
+                $ticket = $resultado['ticket'] ?? null;
+                if (!$ticket || empty($ticket['creador_id'])) {
+                    return;
+                }
+                if (!file_exists(__DIR__ . '/helpers/mailer.php')) {
+                    return;
+                }
 
-        registrarHistorialTicket($pdo, $ticket_id, $usuario_id, 'estado', "Estado cambiado a {$nuevo_estado}");
-        $pdo->commit();
+                require_once __DIR__ . '/helpers/mailer.php';
+                $destStmt = $pdo->prepare('SELECT email FROM usuarios WHERE id = :id');
+                $destStmt->execute([':id' => (int) $ticket['creador_id']]);
+                $dest = $destStmt->fetch();
+                if ($dest) {
+                    notificarCambioEstado($ticket['folio'], (string) $resultado['estado_nuevo'], $dest['email'], $ticket_id);
+                }
+            },
+        ]);
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
         error_log('Error al cambiar estado de ticket: ' . $e->getMessage());
         return ['success' => false, 'error' => 'Error interno del servidor.'];
     }
-
-    // Notificacion fuera de transaccion
-    try {
-        if (file_exists(__DIR__ . '/helpers/mailer.php')) {
-            require_once __DIR__ . '/helpers/mailer.php';
-            $destStmt = $pdo->prepare('SELECT email FROM usuarios WHERE id = :id');
-            $destStmt->execute([':id' => $ticket['creador_id']]);
-            $dest = $destStmt->fetch();
-            if ($dest) {
-                notificarCambioEstado($ticket['folio'], $nuevo_estado, $dest['email'], $ticket_id);
-            }
-        }
-    } catch (Throwable $e) {
-        error_log('Error enviando notificacion de estado: ' . $e->getMessage());
-    }
-
-    return ['success' => true, 'changed' => true];
 }
