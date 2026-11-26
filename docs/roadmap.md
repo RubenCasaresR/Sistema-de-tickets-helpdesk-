@@ -40,32 +40,47 @@ Criterio de salida: migraciones idempotentes probadas; flujos de cierre/resoluci
 
 ## Fase 0D — Endurecimiento de seguridad
 
-Estado: intervención prioritaria SEC-001/SEC-004 ejecutada en copia aislada y consolidada en `dev-repo`. Se corrigió el XSS almacenado de `admin/usuarios.php`, se bloquearon exposiciones en el router de pruebas y en `.htaccess`, se centralizó la visualización/registro de errores y se validó la autorización por recurso. La suite prioritaria tiene 12 PASS. El resto de la fase (sesiones, SSO, uploads, cabeceras, CSP, limpieza autorizada de artefactos y endurecimiento de producción) sigue pendiente.
+Estado: intervención SEC-001/SEC-004 y resto de controles técnicos ejecutados en copia aislada y consolidados en `dev-repo` con commits locales RC1. Se corrigió el XSS almacenado de `admin/usuarios.php`, se bloquearon exposiciones en el router de pruebas y en `.htaccess`, se centralizaron errores y cabeceras/CSP, se invalidan sesiones al cambiar contraseña/rol/estado y se endurecieron SSO, restablecimiento de contraseña, uploads, descargas y borrado de archivos. Los artefactos históricos autorizados fueron cuarentenados y se generó un respaldo privado verificado. La suite de seguridad tiene 28 PASS y la de contraseñas 12 PASS. La configuración de producción falla cerrada sin credenciales válidas y la instancia Apache aislada validó 25 rutas sensibles con 403, uploads sin ejecución y listados bloqueados. El endurecimiento de producción, el SSO real y la autorización de despliegue siguen pendientes. Evidencia: `docs/security/deployment-review.md`.
 
 - [x] Corregir XSS almacenado en la confirmación de desactivación de usuarios.
 - [x] Bloquear listados, `menu_test.html`, `zmx`, archivos comprimidos y rutas privadas en el router de pruebas y `.htaccess`.
 - [x] Ocultar errores internos y registrar trazas en archivos aislados.
 - [x] Validar autorización de tickets, comentarios, notas internas, archivos, tareas y administración.
-- [ ] Invalidar sesiones al cambiar contraseña, rol o estado.
-- [ ] Revisar SSO, tokens y flujo de restablecimiento.
-- [ ] Restringir uploads, descargas y archivos legacy más allá de lo validado.
-- [ ] Retirar o cuarentenar artefactos versionados y revisar cabeceras/CSP.
+- [x] Invalidar sesiones al cambiar contraseña, rol o estado.
+- [x] Revisar SSO, tokens y flujo de restablecimiento.
+- [x] Restringir uploads, descargas y archivos legacy más allá de lo validado.
+- [x] Retirar o cuarentenar artefactos versionados y revisar cabeceras/CSP.
 - [ ] Repetir las validaciones en producción con autorización expresa.
 
-Criterio de salida: pruebas de XSS, sesiones, uploads y exposiciones aprobadas, sin artefactos públicos ni errores visibles en producción.
+Criterio de salida: pruebas de XSS, sesiones, uploads y exposiciones aprobadas, sin artefactos públicos ni errores visibles en producción. El criterio técnico está cubierto en aislamiento; la aceptación formal, el push y la aplicación a producción siguen pendientes; el commit local RC1 ya está creado. Evidencia: `docs/testing/phase-0d-closeout.md`.
 
 ## Fase 0E — Pruebas, regresión y aceptación
 
-Estado: parcial. Existe regresión funcional por identificadores (31/31), suite prioritaria de seguridad (12/12), suite de registro REG-001..REG-015 (15/15) y suite de contraseñas (12/12); falta la cobertura completa de sesiones, uploads, SSO y primera respuesta pública, y la aceptación formal de despliegue.
+Estado: parcial. Existe regresión funcional por identificadores (31/31), suite prioritaria de seguridad (28/28), suite de registro REG-001..REG-015 (15/15), suite de contraseñas (12/12), suite estatal (26/26), consistencia (16/16) y SLA (5/5). La cobertura de sesiones, uploads, OOXML, tickets cerrados, split, SSO inválido, cabeceras y primera respuesta pública se amplió en aislamiento; falta la aceptación formal, la validación de SSO legítimo/replay, la migración desde cero y la evidencia de despliegue. El informe final y la revisión de despliegue están en `docs/testing/final-stabilization-report.md` y `docs/security/deployment-review.md`.
 
 - [x] Incorporar regresión funcional por identificadores desde el smoke aislado.
-- [x] Incorporar suite prioritaria de seguridad para XSS, exposiciones, errores y autorización por recurso.
+- [x] Incorporar suite prioritaria de seguridad para XSS, exposiciones, errores, sesiones, cookies, cabeceras, SSO inválido, uploads y autorización por recurso.
 - [x] Incorporar suite de registro, aprobación, login pendiente/aprobado, rol, XSS, hash y error de BD.
-- [ ] Cubrir de forma completa sesiones, uploads, SSO y primera respuesta pública.
+- [x] Incorporar suite de restablecimiento de contraseña con tokens hasheados.
+- [x] Cubrir primera respuesta pública, sesiones y uploads en aislamiento.
 - [ ] Validar migración desde cero y sobre una copia restaurada con la suite ampliada.
-- [ ] Documentar evidencia de aceptación y riesgos residuales del resto de fases.
+- [x] Documentar evidencia de aceptación y riesgos residuales del resto de fases en el informe final.
 
 Criterio de salida: suite reproducible, sin regresiones críticas y aceptación funcional registrada.
+
+## Fase 1B — Motor de estados centralizado
+
+Estado: implementada técnicamente en `dev-repo` y validada en aislamiento, con commits locales RC1 y sin migraciones. `includes/ticket_state_service.php` concentra las transiciones de `tickets.estado`, aplica autorización de actor y cierre administrativo, bloquea la fila con `FOR UPDATE`, actualiza fechas e historial en una transacción y ejecuta notificaciones solo después del commit. En transacciones externas encola las notificaciones y exige finalizarlas o descartarlas; la sincronización tarea-ticket valida el `tarea_id` contra el ticket y su estado. Los controladores de ticket, comentarios y tareas usan el servicio o sus envoltorios. La suite `STATE-001..STATE-026` tiene 26 PASS y `CONS-001..CONS-016` tiene 16 PASS; cubren creación, transiciones, reapertura, permisos, fechas, rollback, concurrencia, tareas, recálculo del ticket anterior, notificaciones y consistencia transaccional. Evidencia: `docs/architecture/ticket-state-engine.md`, `docs/testing/ticket-state-regression.md`, `docs/testing/phase-1b-consistency-review.md` y `docs/testing/phase-1b-final-report.md`.
+
+- [x] Crear el servicio central de transiciones y el envoltorio compatible `cambiarEstadoTicket`.
+- [x] Integrar tickets, comentarios, primera respuesta y sincronización tarea-ticket.
+- [x] Cubrir con 26 pruebas estatales los permisos, fechas, historial, rollback, concurrencia, notificación y recálculo del ticket anterior.
+- [x] Validar con 16 pruebas de consistencia commits propios/externos, rollback, notificaciones y contexto de tarea.
+- [x] Confirmar que las creaciones iniciales de `crear_ticket.php` y `ajax_split_ticket.php` son las únicas escrituras directas de `tickets.estado` fuera del servicio.
+- [x] Commit local RC1 de la Fase 1B; revisión formal y aceptación pendientes.
+- [ ] Definir una matriz de transiciones más estricta y validar propiedad de recursos para soporte.
+
+Criterio de salida: 26 PASS estatales y 16 PASS de consistencia, suites históricas sin regresión, documentación de arquitectura/regresión y revisión formal; sin cambios de esquema, datos originales ni producción.
 
 ## Fase 1F — Consolidación y checkpoint
 
@@ -73,7 +88,7 @@ Estado: aceptada técnicamente. La copia oficial de desarrollo es `C:\Users\rube
 
 - Consolidar la fuente aislada y el `.gitignore` corregido en `dev-repo`.
 - Completar la suite de contraseñas y conservar las evidencias de las suites funcional, registro, seguridad y contraseñas.
-- Documentar la consolidación y preparar los commits locales de estabilización.
+- [x] Documentar la consolidación y preparar los commits locales de estabilización.
 - Mantener intactas la base original, la app activa, `source` y producción.
 - No se ha ejecutado push, despliegue ni migración sobre `helpdesk`.
 
