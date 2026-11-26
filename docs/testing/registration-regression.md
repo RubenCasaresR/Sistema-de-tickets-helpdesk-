@@ -1,5 +1,7 @@
 # Regresión del registro de usuarios
 
+> Actualización 2026-11-25: la política de contraseña quedó en 8–72 caracteres y la suite de seguridad se amplió a 28 PASS. Ver `docs/testing/security-regression.md`.
+
 ## 1. Alcance y decisión
 
 La reparación se ejecutó en una fuente aislada, fuera del document root de Apache y separada de la instancia activa de HelpDesk. La aplicación activa, la base `helpdesk` y producción no se modificaron.
@@ -73,14 +75,14 @@ También se verificó que `validarPoliticaPassword()` existe al cargar `auth_che
 - Smoke de 31 identificadores: 31 PASS.
 - Salida del ejecutor: `REGRESSION_OK ids=31 improvements=0`.
 - Línea base actualizada a PASS para `registro_usuario`, `aprobacion_usuario` y `login_usuario_aprobado`.
-- Suite prioritaria de seguridad: 12 PASS y `SECURITY_REGRESSION_OK tests=12`.
+- Suite prioritaria de seguridad: 28 PASS y `SECURITY_REGRESSION_OK tests=28` tras las comprobaciones de tickets cerrados, split, OOXML y mailer.
 - La comprobación de integridad del smoke confirma que `helpdesk` conserva 22 tablas, 28 FKs, 1 trigger, 9 migraciones y los conteos originales.
 
 ## 7. Riesgos y límites
 
 - La app activa y el repositorio activo conservan el defecto hasta que se autorice la sincronización.
 - No se ha validado un restablecimiento completo con entrega de correo ni un cambio de contraseña en perfil; la dependencia de la función está verificada, pero falta cobertura end-to-end.
-- No se añadió límite máximo de contraseña; el mínimo 8 es la política previa recuperada.
+- En el cierre de 1A no se añadió límite máximo; la Fase 0D fijó la política en 8–72 caracteres.
 - REG-015 depende de credenciales migratorias locales y de un trigger temporal; es una prueba controlada, no un cambio permanente de esquema.
 - No se declara aceptación formal, despliegue ni cierre de Fase 0E.
 - No se recomienda reutilizar estos resultados como prueba de producción.

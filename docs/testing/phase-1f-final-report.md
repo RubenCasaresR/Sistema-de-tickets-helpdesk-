@@ -6,6 +6,8 @@ Rama: `fix/auditoria-estabilizacion`
 HEAD: `a81083b`
 Estado: validaciones completadas; sin commits ni push.
 
+> Nota posterior 2026-11-25: las suites vigentes son seguridad 28 PASS, contraseñas 12 PASS, estados 26 PASS, consistencia 16 PASS y SLA 5 PASS. Los resultados de este informe corresponden al cierre de 1F; el estado actual está en `docs/testing/final-stabilization-report.md`.
+
 ## 1. Resumen ejecutivo
 
 La Fase 1F consolidó una copia física de la fuente aislada en `dev-repo`, fuera del document root de Apache, preservando historial, rama, vendor, cambios locales y artefactos históricos. Se corrigió el `.gitignore` solo en esa copia y se completó la suite E2E de contraseñas.

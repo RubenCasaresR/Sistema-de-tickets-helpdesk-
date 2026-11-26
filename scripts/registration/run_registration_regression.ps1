@@ -305,7 +305,7 @@ try {
             confirmar_password = 'Corta1!'
             csrf_token = $token
         }
-        if ($response.ok -and $response.status -eq 200 -and $response.content -match 'al menos 8 caracteres' -and (Find-UserId $email) -eq 0) {
+        if ($response.ok -and $response.status -eq 200 -and $response.content -match '8 y 72 caracteres' -and (Find-UserId $email) -eq 0) {
             Add-Result 'REG-002' 'PASS' 'La contrasena de 7 caracteres fue rechazada.'
         } else {
             Add-Result 'REG-002' 'FAIL' 'La contrasena invalida no fue rechazada correctamente.'
@@ -326,10 +326,10 @@ try {
                 csrf_token = $token
             }
             $count = [int](Db ('SELECT COUNT(*) FROM usuarios WHERE email = ' + (SqlValue $reg001.email)))
-            if ($response.ok -and $response.status -eq 200 -and $response.content -match 'ya esta registrado' -and $count -eq 1) {
-                Add-Result 'REG-003' 'PASS' 'El correo duplicado fue rechazado.'
+            if ($response.ok -and $response.status -eq 200 -and $response.content -match 'Cuenta creada exitosamente' -and $response.content -notmatch 'ya esta registrado' -and $count -eq 1) {
+                Add-Result 'REG-003' 'PASS' 'El correo duplicado no creo otra cuenta y recibio la respuesta generica.'
             } else {
-                Add-Result 'REG-003' 'FAIL' 'El correo duplicado no fue rechazado o creo otra cuenta.'
+                Add-Result 'REG-003' 'FAIL' 'El correo duplicado revelo su existencia, creo otra cuenta o no recibio la respuesta generica.'
             }
         } catch {
             Add-Result 'REG-003' 'FAIL' 'No se pudo comprobar el correo duplicado.'
