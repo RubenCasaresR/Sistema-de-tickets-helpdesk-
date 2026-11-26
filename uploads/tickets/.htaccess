@@ -1,3 +1,5 @@
+Require all denied
+
 # Bloquear ejecución de PHP en uploads
 php_flag engine off
 

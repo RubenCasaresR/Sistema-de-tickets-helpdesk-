@@ -12,7 +12,17 @@ define('MAIL_PASS', getenv('MAIL_PASS') ?: '');
 define('MAIL_FROM', getenv('MAIL_FROM') ?: 'noreply@helpdesk.local');
 define('MAIL_FROM_NAME', getenv('MAIL_FROM_NAME') ?: 'HelpDesk System');
 define('MAIL_ENCRYPTION', getenv('MAIL_ENCRYPTION') ?: 'tls');
-define('MAIL_BASE_URL', getenv('MAIL_BASE_URL') ?: 'http://localhost');
+define('MAIL_BASE_URL', getenv('MAIL_BASE_URL') ?: '');
+
+function enlaceTicketCorreo(int $ticket_id): string
+{
+    $base = trim(MAIL_BASE_URL);
+    if ($base === '') {
+        return '';
+    }
+    $url = rtrim($base, '/') . url('ver_ticket.php?id=' . $ticket_id);
+    return '<p><a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '">Ver ticket</a></p>';
+}
 
 function enviarCorreo(string $destinatario, string $asunto, string $cuerpoHTML): bool
 {
@@ -39,29 +49,18 @@ function enviarCorreo(string $destinatario, string $asunto, string $cuerpoHTML):
             $mail->send();
             return true;
         } catch (Exception $e) {
-            error_log('[Mailer] Error SMTP a ' . $destinatario . ': ' . $mail->ErrorInfo);
+            error_log('[Mailer] Error SMTP al enviar correo.');
             // Fall through to fallback methods
         }
     }
 
     $altBody = strip_tags($cuerpoHTML);
-    $logLine = date('Y-m-d H:i:s') . " | TO: $destinatario | SUBJ: $asunto\n$altBody\n------\n";
 
     if (@mail($destinatario, $asunto, $altBody)) {
         return true;
     }
 
-    $logDir = __DIR__ . '/../logs';
-    if (!is_dir($logDir)) {
-        @mkdir($logDir, 0775, true);
-    }
-    $written = @file_put_contents($logDir . '/mail.log', $logLine, FILE_APPEND | LOCK_EX);
-    if ($written !== false) {
-        error_log('[Mailer] Correo guardado en logs/mail.log para ' . $destinatario);
-        return true;
-    }
-
-    error_log('[Mailer] No se pudo entregar correo a ' . $destinatario);
+    error_log('[Mailer] No se pudo entregar correo.');
     return false;
 }
 
@@ -78,7 +77,7 @@ function notificarStaffNuevoTicket(PDO $pdo, array $ticket): void
         <p><strong>Prioridad:</strong> ' . htmlspecialchars($ticket['prioridad']) . '</p>
         <p><strong>Descripcion:</strong></p>
         <blockquote>' . htmlspecialchars($ticket['descripcion']) . '</blockquote>
-        <p><a href="' . rtrim(MAIL_BASE_URL, '/') . url('ver_ticket.php?id=' . (int) $ticket['id']) . '">Ver ticket</a></p>
+        ' . enlaceTicketCorreo((int) $ticket['id']) . '
     ';
 
     foreach ($staff as $persona) {
@@ -93,7 +92,7 @@ function notificarComentario(PDO $pdo, int $ticket_id, string $folio, string $au
         <h2>Nuevo comentario en ' . htmlspecialchars($folio) . '</h2>
         <p><strong>' . htmlspecialchars($autor_nombre) . '</strong> ha escrito:</p>
         <blockquote>' . $mensaje . '</blockquote>
-        <p><a href="' . rtrim(MAIL_BASE_URL, '/') . url('ver_ticket.php?id=' . (int) $ticket_id) . '">Ver ticket</a></p>
+        ' . enlaceTicketCorreo((int) $ticket_id) . '
     ';
     enviarCorreo($destinatario_email, $asunto, $cuerpo);
 }
@@ -104,7 +103,7 @@ function notificarCambioEstado(string $folio, string $nuevo_estado, string $dest
     $cuerpo = '
         <h2>Estado de ticket actualizado</h2>
         <p>El ticket <strong>' . htmlspecialchars($folio) . '</strong> ha cambiado a <strong>' . htmlspecialchars(ucfirst(str_replace('_', ' ', $nuevo_estado))) . '</strong>.</p>
-        <p><a href="' . rtrim(MAIL_BASE_URL, '/') . url('ver_ticket.php?id=' . (int) $ticket_id) . '">Ver ticket</a></p>
+        ' . enlaceTicketCorreo((int) $ticket_id) . '
     ';
     enviarCorreo($destinatario_email, $asunto, $cuerpo);
 }
@@ -115,7 +114,7 @@ function notificarAsignacion(string $folio, string $asignado_nombre, string $des
     $cuerpo = '
         <h2>Ticket Asignado</h2>
         <p>El ticket <strong>' . htmlspecialchars($folio) . '</strong> te ha sido asignado a <strong>' . htmlspecialchars($asignado_nombre) . '</strong>.</p>
-        <p><a href="' . rtrim(MAIL_BASE_URL, '/') . url('ver_ticket.php?id=' . (int) $ticket_id) . '">Ver ticket</a></p>
+        ' . enlaceTicketCorreo((int) $ticket_id) . '
     ';
     enviarCorreo($destinatario_email, $asunto, $cuerpo);
 }

@@ -3,10 +3,13 @@
 require_once __DIR__ . '/../vendor/autoload.php';
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/password_policy.php';
+require_once __DIR__ . '/security_headers.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     $cookiePath = defined('BASE_URL') && BASE_URL ? rtrim(BASE_URL, '/') . '/' : '/helpdesk/';
     $sessionLifetime = defined('SESSION_LIFETIME') ? (int) SESSION_LIFETIME : 28800;
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
     session_set_cookie_params([
         'lifetime' => $sessionLifetime,
         'path' => $cookiePath,
@@ -29,6 +32,8 @@ if (session_status() === PHP_SESSION_NONE) {
         $_SESSION = [];
     }
 }
+
+enviarCabecerasSeguridad();
 
 function esPeticionAjax(): bool
 {
@@ -93,6 +98,12 @@ function obtenerUsuarioVigente(?PDO $pdo = null, ?int $usuarioId = null, ?string
     }
 
     return $usuario;
+}
+
+function invalidarSesionesUsuario(PDO $pdo, int $usuarioId): void
+{
+    $stmt = $pdo->prepare('UPDATE usuarios SET session_token = NULL WHERE id = :id');
+    $stmt->execute([':id' => $usuarioId]);
 }
 
 function requiereAutenticacion(): void

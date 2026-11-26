@@ -2,6 +2,8 @@
 
 Fecha de ejecución: 2026-11-23
 
+> Actualización 2026-11-25: la suite se amplió a 28 PASS con las comprobaciones de logging PII y enlaces del mailer, tickets cerrados, reglas de split y OOXML. Ver `docs/testing/security-regression.md`. El resultado inicial de 12 PASS se conserva como referencia histórica.
+
 ## 1. Alcance
 
 Esta intervención se ejecutó únicamente sobre el repositorio local y una copia aislada de la aplicación (`test-env/app`) conectada a `helpdesk_v2_dev`. No se modificó la base original `helpdesk`, no se aplicaron migraciones, no se tocó producción y no se crearon commits.

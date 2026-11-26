@@ -5,6 +5,69 @@ requiereAutenticacion();
 
 header('Content-Type: application/json');
 
+function validarDocumentoOOXML(string $ruta, string $extension): bool
+{
+    if (!class_exists('ZipArchive')) {
+        return false;
+    }
+
+    $zip = new ZipArchive();
+    if ($zip->open($ruta, ZipArchive::CHECKCONS) !== true) {
+        return false;
+    }
+
+    try {
+        $requeridos = ['[Content_Types].xml', '_rels/.rels'];
+        $requeridos[] = $extension === 'docx' ? 'word/document.xml' : 'xl/workbook.xml';
+        $maxDescomprimido = 50 * 1024 * 1024;
+        $totalDescomprimido = 0;
+        $contentTypes = '';
+
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $stat = $zip->statIndex($i);
+            if ($stat === false) {
+                return false;
+            }
+            $nombre = str_replace('\\', '/', (string) $stat['name']);
+            if ($nombre === '' || str_starts_with($nombre, '/') || str_contains($nombre, '..')) {
+                return false;
+            }
+            if (preg_match('/(^|\/)(vbaProject\.bin|activeX)(\/|$)/i', $nombre)) {
+                return false;
+            }
+            $totalDescomprimido += (int) $stat['size'];
+            if ($totalDescomprimido > $maxDescomprimido) {
+                return false;
+            }
+            if ($nombre === '[Content_Types].xml') {
+                if ((int) $stat['size'] > 1024 * 1024) {
+                    return false;
+                }
+                $contenido = $zip->getFromIndex($i);
+                $contentTypes = is_string($contenido) ? $contenido : '';
+            }
+        }
+
+        foreach ($requeridos as $requerido) {
+            if ($zip->locateName($requerido) === false) {
+                return false;
+            }
+        }
+
+        if ($contentTypes === '' || stripos($contentTypes, 'macroEnabled') !== false || stripos($contentTypes, 'vbaProject') !== false) {
+            return false;
+        }
+
+        $tipoPrincipal = $extension === 'docx'
+            ? 'wordprocessingml.document.main+xml'
+            : 'spreadsheetml.sheet.main+xml';
+
+        return stripos($contentTypes, $tipoPrincipal) !== false;
+    } finally {
+        $zip->close();
+    }
+}
+
 $csrf_token = $_POST['csrf_token'] ?? '';
 if (!validarTokenCSRF($csrf_token)) {
     http_response_code(403);
@@ -21,13 +84,19 @@ if ($ticket_id <= 0) {
 
 // Verificar que el ticket existe
 $pdo = obtenerConexion();
-$stmt = $pdo->prepare('SELECT id, creador_id FROM tickets WHERE id = :id');
+$stmt = $pdo->prepare('SELECT id, creador_id, estado FROM tickets WHERE id = :id');
 $stmt->execute([':id' => $ticket_id]);
 $ticket = $stmt->fetch();
 
 if (!$ticket) {
     http_response_code(404);
     echo json_encode(['success' => false, 'error' => 'Ticket no encontrado.']);
+    exit;
+}
+
+if ($ticket['estado'] === 'cerrado') {
+    http_response_code(409);
+    echo json_encode(['success' => false, 'error' => 'El ticket esta cerrado y no admite nuevos archivos.']);
     exit;
 }
 
@@ -61,6 +130,21 @@ if (!isset($_FILES['archivo']) || $_FILES['archivo']['error'] !== UPLOAD_ERR_OK)
 
 $archivo = $_FILES['archivo'];
 
+if (!is_uploaded_file($archivo['tmp_name'])) {
+    http_response_code(400);
+    echo json_encode(['success' => false, 'error' => 'Archivo de subida invalido.']);
+    exit;
+}
+
+$nombre_original = basename((string) $archivo['name']);
+$nombre_original = preg_replace('/[\x00-\x1F\x7F]/', '', $nombre_original);
+if ($nombre_original === '') {
+    $nombre_original = 'archivo';
+}
+if (strlen($nombre_original) > 255) {
+    $nombre_original = substr($nombre_original, 0, 255);
+}
+
 // Validar tipo por contenido real (no confiar en $_FILES['type'])
 $allowed_mime = [
     'image/jpeg', 'image/png', 'image/gif', 'image/webp',
@@ -75,7 +159,7 @@ $allowed_mime = [
 
 $allowed_ext = ['jpg','jpeg','png','gif','webp','pdf','doc','docx','xls','xlsx','zip','rar','txt'];
 
-$ext = strtolower(pathinfo($archivo['name'], PATHINFO_EXTENSION));
+$ext = strtolower(pathinfo($nombre_original, PATHINFO_EXTENSION));
 if (!in_array($ext, $allowed_ext)) {
     http_response_code(400);
     echo json_encode(['success' => false, 'error' => 'Extension de archivo no permitida.']);
@@ -83,12 +167,26 @@ if (!in_array($ext, $allowed_ext)) {
 }
 
 $finfo = finfo_open(FILEINFO_MIME_TYPE);
+if ($finfo === false) {
+    http_response_code(500);
+    echo json_encode(['success' => false, 'error' => 'No se pudo validar el archivo.']);
+    exit;
+}
 $detected_mime = finfo_file($finfo, $archivo['tmp_name']);
 finfo_close($finfo);
 
-if (!in_array($detected_mime, $allowed_mime)) {
+if (in_array($ext, ['docx', 'xlsx'], true)) {
+    if (!validarDocumentoOOXML($archivo['tmp_name'], $ext)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'El documento de Office no es valido o contiene macros no permitidas.']);
+        exit;
+    }
+    $detected_mime = $ext === 'docx'
+        ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+} elseif ($detected_mime === false || !in_array($detected_mime, $allowed_mime)) {
     http_response_code(400);
-    echo json_encode(['success' => false, 'error' => 'Tipo de archivo no permitido (detectado: ' . $detected_mime . ').']);
+    echo json_encode(['success' => false, 'error' => 'Tipo de archivo no permitido.']);
     exit;
 }
 
@@ -109,9 +207,10 @@ $mime_to_ext = [
 ];
 $forced_ext = $mime_to_ext[$detected_mime] ?? $ext;
 
-// Validar tamano (10 MB)
+// Validar tamano real del archivo (10 MB)
+$archivo_size = (int) filesize($archivo['tmp_name']);
 $max_size = 10 * 1024 * 1024;
-if ($archivo['size'] > $max_size) {
+if ($archivo_size <= 0 || $archivo_size > $max_size) {
     http_response_code(400);
     echo json_encode(['success' => false, 'error' => 'El archivo excede el limite de 10 MB.']);
     exit;
@@ -120,7 +219,7 @@ if ($archivo['size'] > $max_size) {
 // Crear directorio de uploads (ruta segura fuera de raíz pública)
 $upload_dir = UPLOAD_PATH . '/tickets/' . $ticket_id;
 if (!is_dir($upload_dir)) {
-    if (!mkdir($upload_dir, 0755, true) && !is_dir($upload_dir)) {
+    if (!mkdir($upload_dir, 0750, true) && !is_dir($upload_dir)) {
         http_response_code(500);
         echo json_encode(['success' => false, 'error' => 'Error al crear el directorio de uploads.']);
         exit;
@@ -136,6 +235,7 @@ if (!move_uploaded_file($archivo['tmp_name'], $ruta_destino)) {
     echo json_encode(['success' => false, 'error' => 'Error al guardar el archivo.']);
     exit;
 }
+@chmod($ruta_destino, 0640);
 
 // Guardar en DB
 try {
@@ -146,10 +246,10 @@ try {
     $ins->execute([
         ':ticket_id'       => $ticket_id,
         ':usuario_id'      => $_SESSION['usuario_id'],
-        ':nombre_original' => $archivo['name'],
+        ':nombre_original' => $nombre_original,
         ':nombre_archivo'  => $nombre_archivo,
         ':tipo'            => $detected_mime,
-        ':tamano'          => $archivo['size'],
+        ':tamano'          => $archivo_size,
     ]);
 
     $file_id = (int) $pdo->lastInsertId();
@@ -158,11 +258,11 @@ try {
         'success' => true,
         'archivo' => [
             'id'              => $file_id,
-            'nombre_original' => $archivo['name'],
+            'nombre_original' => $nombre_original,
             'nombre_archivo'  => $nombre_archivo,
             'tipo'            => $detected_mime,
-            'tamano'          => $archivo['size'],
-'url' => url('descargar_archivo.php?id=' . $file_id),
+            'tamano'          => $archivo_size,
+            'url'             => url('descargar_archivo.php?id=' . $file_id),
         ]
     ]);
 } catch (PDOException $e) {

@@ -13,16 +13,21 @@ $success = '';
 $token   = $_GET['token'] ?? '';
 $reset   = null;
 
+if (!is_string($token) || !preg_match('/\A[a-f0-9]{64}\z/', $token)) {
+    $token = '';
+}
+
 limpiarTokensExpirados();
 
 // Validar token
 if ($token === '') {
-    $error = 'Token invalido.';
+    $error = 'El enlace es invalido o ha expirado. Solicita un nuevo restablecimiento.';
 } else {
     try {
         $pdo = obtenerConexion();
+        $tokenHash = hash('sha256', $token);
         $stmt = $pdo->prepare('SELECT id, usuario_id FROM password_resets WHERE token = :token AND usado = 0 AND expira_en > NOW() LIMIT 1');
-        $stmt->execute([':token' => $token]);
+        $stmt->execute([':token' => $tokenHash]);
         $reset = $stmt->fetch();
 
         if (!$reset) {
@@ -45,23 +50,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $reset) {
         $confirmar = $_POST['password_confirmar'] ?? '';
 
         if (!validarPoliticaPassword($password)) {
-            $error = 'La contrasena debe tener al menos 8 caracteres.';
+            $error = mensajePoliticaPassword();
         } elseif ($password !== $confirmar) {
             $error = 'Las contrasenas no coinciden.';
         } else {
             try {
                 $hash = password_hash($password, PASSWORD_DEFAULT);
-                $pdo->prepare('UPDATE usuarios SET password = :password WHERE id = :id')->execute([
+                $pdo->beginTransaction();
+                $pdo->prepare('UPDATE usuarios SET password = :password, session_token = NULL WHERE id = :id')->execute([
                     ':password' => $hash,
                     ':id' => $reset['usuario_id'],
                 ]);
-                $pdo->prepare('UPDATE password_resets SET usado = 1 WHERE id = :id')->execute([':id' => $reset['id']]);
+                $pdo->prepare('UPDATE password_resets SET usado = 1 WHERE usuario_id = :usuario_id AND usado = 0')
+                    ->execute([':usuario_id' => $reset['usuario_id']]);
+                $pdo->commit();
 
-                $pdo->prepare('UPDATE usuarios SET session_token = NULL WHERE id = :id')->execute([':id' => $reset['usuario_id']]);
-
+                session_regenerate_id(true);
+                regenerarTokenCSRF();
                 $success = 'Contrasena actualizada correctamente. Ahora puedes iniciar sesion.';
                 $reset = null;
             } catch (PDOException $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
                 error_log('Error al restablecer contrasena: ' . $e->getMessage());
                 $error = 'Error interno del servidor.';
             }
@@ -89,11 +100,11 @@ $csrf_token = generarTokenCSRF();
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
             <div class="form-group">
                 <label for="password">Nueva contrasena</label>
-                <input type="password" id="password" name="password" class="form-control" placeholder="Minimo 8 caracteres" required minlength="8">
+                <input type="password" id="password" name="password" class="form-control" placeholder="Entre 8 y 72 caracteres" required minlength="8" maxlength="72">
             </div>
             <div class="form-group">
                 <label for="password_confirmar">Confirmar contrasena</label>
-                <input type="password" id="password_confirmar" name="password_confirmar" class="form-control" placeholder="Repite la contrasena" required minlength="8">
+                <input type="password" id="password_confirmar" name="password_confirmar" class="form-control" placeholder="Repite la contrasena" required minlength="8" maxlength="72">
             </div>
             <button type="submit" class="btn btn-primary btn-block">Guardar Nueva Contrasena</button>
         </form>

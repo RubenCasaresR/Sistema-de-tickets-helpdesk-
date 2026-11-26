@@ -9,10 +9,20 @@ function helpdeskTryIntranetSSO(): bool
 {
     if (!empty($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) return true;
     $token = $_GET['sso'] ?? '';
-    if (!is_string($token) || $token === '') return false;
+    if (!is_string($token) || $token === '' || strlen($token) > 4096) return false;
     $ssoFile = dirname(__DIR__, 2) . '/interfaz_intranet/src/SSO.php';
     if (!is_file($ssoFile) || !function_exists('obtenerConexion')) return false;
     require_once $ssoFile;
+    try {
+        $secreto = (string) SSO::secret();
+    } catch (Throwable $e) {
+        error_log('SSO helpdesk deshabilitado: secreto no disponible.');
+        return false;
+    }
+    if ($secreto === '' || $secreto === 'dev-only-change-me' || strlen($secreto) < 32) {
+        error_log('SSO helpdesk deshabilitado: secreto no configurado o inseguro.');
+        return false;
+    }
     $u = SSO::verify($token);
     if (!$u) return false;
     try {
@@ -55,6 +65,9 @@ function helpdeskTryIntranetSSO(): bool
         $_SESSION['rol'] = $row['rol'];
         $_SESSION['session_token'] = $sessionToken;
         $_SESSION['sso_intranet'] = $u['email'];
+        if (function_exists('regenerarTokenCSRF')) {
+            regenerarTokenCSRF();
+        }
         return true;
     } catch (Throwable $e) {
         error_log('SSO helpdesk error: ' . $e->getMessage());

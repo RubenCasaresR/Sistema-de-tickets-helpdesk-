@@ -167,6 +167,39 @@ function New-FixturePassword([string]$label) {
     return $label + [guid]::NewGuid().ToString('N').Substring(0, 12) + '!A1'
 }
 
+function Sha256Hex([string]$value) {
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($value)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $computed = $sha.ComputeHash($bytes)
+    } finally {
+        $sha.Dispose()
+    }
+    return (-join ($computed | ForEach-Object { $_.ToString('x2') }))
+}
+
+function Get-CapturedResetToken([string]$email) {
+    if (-not $script:captureLog -or -not (Test-Path -LiteralPath $script:captureLog)) {
+        return ''
+    }
+    $lines = @(Get-Content -LiteralPath $script:captureLog -ErrorAction SilentlyContinue)
+    for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+        try {
+            $entry = $lines[$i] | ConvertFrom-Json
+        } catch {
+            continue
+        }
+        if ([string]$entry.para -ne $email) {
+            continue
+        }
+        $m = [regex]::Match([string]$entry.cuerpo, 'restablecer\.php\?token=([a-f0-9]{64})')
+        if ($m.Success) {
+            return $m.Groups[1].Value
+        }
+    }
+    return ''
+}
+
 function Get-LatestReset([int]$userId) {
     $row = DbScalar ('SELECT CONCAT_WS(''|'', id, token, usado, expira_en) FROM password_resets WHERE usuario_id = ' + $userId + ' ORDER BY id DESC LIMIT 1')
     if ($row -eq '') {
@@ -251,6 +284,7 @@ try {
     }
     $script:dbUser = $appEnv['DB_USER']
     $script:dbPass = $appEnv['DB_PASS']
+    $script:captureLog = Join-Path $appEnv['TEST_LOG_PATH'] 'mail-captured.log'
 
     $health = Try-Request ($BaseUrl + '/login.php')
     if (-not $health.ok -or $health.status -ne 200) {
@@ -278,15 +312,21 @@ try {
     try {
         $requestA = Request-Reset $fixtureEmail
         $resetA = Get-LatestReset $fixtureId
+        $rawTokenA = Get-CapturedResetToken $fixtureEmail
         $validExpiry = 0
         if ($null -ne $resetA) {
             $validExpiry = [int](DbScalar ('SELECT COUNT(*) FROM password_resets WHERE usuario_id = ' + $fixtureId + ' AND usado = 0 AND expira_en > NOW()'))
         }
-        if ($requestA.response.ok -and $requestA.response.status -eq 200 -and $requestA.response.content -match 'Si la cuenta existe' -and $null -ne $resetA -and $validExpiry -eq 1) {
-            $script:tokenA = $resetA.token
-            Add-Result 'PW-001' 'PASS' 'La solicitud creo un token valido con respuesta generica.'
+        $tokenHashed = $false
+        $script:tokenA = ''
+        if ($rawTokenA -ne '' -and $null -ne $resetA) {
+            $tokenHashed = ($resetA.token -ne $rawTokenA -and $resetA.token -eq (Sha256Hex $rawTokenA) -and $resetA.token -match '^[a-f0-9]{64}$')
+        }
+        if ($requestA.response.ok -and $requestA.response.status -eq 200 -and $requestA.response.content -match 'Si la cuenta existe' -and $null -ne $resetA -and $validExpiry -eq 1 -and $tokenHashed) {
+            $script:tokenA = $rawTokenA
+            Add-Result 'PW-001' 'PASS' 'La solicitud creo un token valido con respuesta generica y almaceno solo su hash.'
         } else {
-            Add-Result 'PW-001' 'FAIL' 'La solicitud no creo el token esperado.'
+            Add-Result 'PW-001' 'FAIL' 'La solicitud no creo el token hasheado esperado.'
         }
     } catch {
         Add-Result 'PW-001' 'FAIL' 'No se pudo solicitar el restablecimiento.'
@@ -343,7 +383,10 @@ try {
         if ($null -eq $expiredRow) {
             throw 'No se creo el token vencido.'
         }
-        $expiredToken = $expiredRow.token
+        $expiredToken = Get-CapturedResetToken $fixtureEmail
+        if ($expiredToken -eq '' -or $expiredRow.token -ne (Sha256Hex $expiredToken)) {
+            throw 'No se pudo recuperar el token vencido desde la captura de correo.'
+        }
         Invoke-MySql ('UPDATE password_resets SET expira_en = DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE id = ' + $expiredRow.id) | Out-Null
         $response = Try-Request ($BaseUrl + '/restablecer.php?token=' + $expiredToken)
         $stillExists = [int](DbScalar ('SELECT COUNT(*) FROM password_resets WHERE id = ' + $expiredRow.id))
@@ -354,6 +397,18 @@ try {
         }
     } catch {
         Add-Result 'PW-005' 'FAIL' 'No se pudo comprobar el token vencido.'
+    }
+
+    try {
+        $refresh = Request-Reset $fixtureEmail
+        $refreshed = Get-LatestReset $fixtureId
+        $rawRefreshed = Get-CapturedResetToken $fixtureEmail
+        if (-not $refresh.response.ok -or $null -eq $refreshed -or $rawRefreshed -eq '' -or $refreshed.token -ne (Sha256Hex $rawRefreshed)) {
+            throw 'No se pudo emitir un token vigente para las pruebas de restablecimiento.'
+        }
+        $script:tokenA = $rawRefreshed
+    } catch {
+        $script:tokenA = ''
     }
 
     try {
@@ -373,7 +428,7 @@ try {
         if ($parts.Count -eq 2) {
             $sameHash = ($parts[1] -eq $initialHash)
         }
-        if ($response.ok -and $response.status -eq 200 -and $response.content -match 'al menos 8 caracteres' -and $parts.Count -eq 2 -and $parts[0] -eq '0' -and $sameHash) {
+        if ($response.ok -and $response.status -eq 200 -and $response.content -match '8 y 72 caracteres' -and $parts.Count -eq 2 -and $parts[0] -eq '0' -and $sameHash) {
             Add-Result 'PW-006' 'PASS' 'La politica centralizada rechazo 7 caracteres y conservo el token y la contrasena.'
         } else {
             Add-Result 'PW-006' 'FAIL' 'La politica centralizada no rechazo 7 caracteres o altero el token.'
@@ -394,7 +449,7 @@ try {
             password_confirmar = $script:resetPassword
         }
         $state = DbScalar ('SELECT CONCAT(usado, ''|'', password) FROM password_resets r JOIN usuarios u ON u.id = r.usuario_id WHERE r.id = (SELECT MAX(id) FROM password_resets WHERE usuario_id = ' + $fixtureId + ' AND usado = 0)')
-        $resetState = DbScalar ('SELECT usado FROM password_resets WHERE token = ' + (SqlValue $script:tokenA) + ' LIMIT 1')
+        $resetState = DbScalar ('SELECT usado FROM password_resets WHERE token = ' + (SqlValue (Sha256Hex $script:tokenA)) + ' LIMIT 1')
         $newHash = DbScalar ('SELECT password FROM usuarios WHERE id = ' + $fixtureId)
         $sessionToken = DbScalar ('SELECT IFNULL(session_token, ''NULL'') FROM usuarios WHERE id = ' + $fixtureId)
         $stateParts = $state -split '\|', 2
@@ -416,7 +471,7 @@ try {
         $hashBefore = DbScalar ('SELECT password FROM usuarios WHERE id = ' + $fixtureId)
         $response = Try-Request ($BaseUrl + '/restablecer.php?token=' + $script:tokenA)
         $hashAfter = DbScalar ('SELECT password FROM usuarios WHERE id = ' + $fixtureId)
-        $used = DbScalar ('SELECT usado FROM password_resets WHERE token = ' + (SqlValue $script:tokenA) + ' LIMIT 1')
+        $used = DbScalar ('SELECT usado FROM password_resets WHERE token = ' + (SqlValue (Sha256Hex $script:tokenA)) + ' LIMIT 1')
         if ($response.ok -and $response.status -eq 200 -and $response.content -match 'invalido o ha expirado' -and $response.content -notmatch 'name="password"' -and $hashAfter -eq $hashBefore -and $used -eq '1') {
             Add-Result 'PW-008' 'PASS' 'El token reutilizado fue rechazado y no modifico la contrasena.'
         } else {
@@ -456,7 +511,7 @@ try {
                 password_confirmar = 'Abc1234'
             }
             $hashAfter = DbScalar ('SELECT password FROM usuarios WHERE id = ' + $fixtureId)
-            if ($response.ok -and $response.status -eq 200 -and $response.content -match 'al menos 8 caracteres' -and $hashAfter -eq $hashBefore) {
+            if ($response.ok -and $response.status -eq 200 -and $response.content -match '8 y 72 caracteres' -and $hashAfter -eq $hashBefore) {
                 Add-Result 'PW-010' 'PASS' 'El perfil rechazo 7 caracteres y conservo la contrasena.'
             } else {
                 Add-Result 'PW-010' 'FAIL' 'El perfil no rechazo la politica de 7 caracteres.'

@@ -28,7 +28,7 @@ define('DB_PASS', getenv('DB_PASS') ?: '');
 define('BASE_URL', getenv('BASE_URL') ?: '/helpdesk');
 define('SESSION_LIFETIME', (int) (getenv('SESSION_LIFETIME') ?: 28800));
 
-define('UPLOAD_PATH', getenv('UPLOAD_PATH') ?: __DIR__ . '/../storage/uploads');
+define('UPLOAD_PATH', getenv('UPLOAD_PATH') ?: dirname(__DIR__, 2) . '/helpdesk_storage/uploads');
 define('UPLOAD_URL', getenv('UPLOAD_URL') ?: BASE_URL . '/storage/uploads');
 
 $appEnv = strtolower((string) (getenv('APP_ENV') ?: 'production'));
@@ -72,6 +72,26 @@ ini_set('log_errors', '1');
 ini_set('display_errors', $isDevelopment ? '1' : '0');
 ini_set('display_startup_errors', $isDevelopment ? '1' : '0');
 ini_set('html_errors', $isDevelopment ? '1' : '0');
+
+if (!$isDevelopment && !$isTesting) {
+    $dbUserConfigurado = getenv('DB_USER');
+    $dbPassConfigurado = getenv('DB_PASS');
+
+    if ($dbUserConfigurado === false || trim((string) $dbUserConfigurado) === ''
+        || $dbPassConfigurado === false || (string) $dbPassConfigurado === '') {
+        error_log('Helpdesk: configuracion de base de datos incompleta; DB_USER y DB_PASS son obligatorios en produccion.');
+        http_response_code(500);
+        echo 'Error de configuracion del servidor.';
+        exit(1);
+    }
+
+    if (strtolower(trim((string) $dbUserConfigurado)) === 'root') {
+        error_log('Helpdesk: DB_USER root no esta permitido en produccion.');
+        http_response_code(500);
+        echo 'Error de configuracion del servidor.';
+        exit(1);
+    }
+}
 
 function url(string $path = ''): string
 {

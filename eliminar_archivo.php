@@ -37,7 +37,7 @@ if ($file_id <= 0) {
 $pdo = obtenerConexion();
 
 $stmt = $pdo->prepare('
-    SELECT a.*, t.creador_id AS ticket_creador_id, t.asignado_id
+    SELECT a.*, t.creador_id AS ticket_creador_id, t.asignado_id, t.estado AS ticket_estado
     FROM archivos_ticket a
     JOIN tickets t ON t.id = a.ticket_id
     WHERE a.id = :id
@@ -61,13 +61,17 @@ if ($rol === 'admin') {
     $tiene_permiso = true;
 } elseif ((int) $archivo['usuario_id'] === $usuario_id) {
     $tiene_permiso = true;
-} elseif ((int) $archivo['ticket_creador_id'] === $usuario_id) {
-    $tiene_permiso = true;
 }
 
 if (!$tiene_permiso) {
     http_response_code(403);
     echo json_encode(['success' => false, 'error' => 'No tienes permiso para eliminar este archivo.']);
+    exit;
+}
+
+if ($archivo['ticket_estado'] === 'cerrado') {
+    http_response_code(409);
+    echo json_encode(['success' => false, 'error' => 'El ticket esta cerrado y no admite cambios en sus archivos.']);
     exit;
 }
 

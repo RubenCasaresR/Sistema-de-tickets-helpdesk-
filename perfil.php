@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($dup->fetch()) {
                     $error = 'El correo electronico ya esta registrado por otro usuario.';
                 } elseif ($pass_nueva !== '' && !validarPoliticaPassword($pass_nueva)) {
-                    $error = 'La nueva contrasena debe tener al menos 8 caracteres.';
+                    $error = mensajePoliticaPassword();
                 } elseif ($pass_nueva !== '' && $pass_nueva !== $pass_confirmar) {
                     $error = 'Las contrasenas nuevas no coinciden.';
                 } else {
@@ -65,6 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $upd->execute([':nombre' => $nombre_nuevo, ':email' => $email_nuevo, ':password' => $hash, ':token' => $nuevoToken, ':id' => $usuario_id]);
                             session_regenerate_id(true);
                             $_SESSION['session_token'] = $nuevoToken;
+                            regenerarTokenCSRF();
                         } else {
                             $upd = $pdo->prepare('UPDATE usuarios SET nombre = :nombre, email = :email WHERE id = :id');
                             $upd->execute([':nombre' => $nombre_nuevo, ':email' => $email_nuevo, ':id' => $usuario_id]);
@@ -84,18 +85,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $csrf_token = generarTokenCSRF();
-$page_title = 'Mi Perfil';
+$page_title = 'Mi perfil';
 ?>
 <?php require_once __DIR__ . '/includes/header.php'; ?>
 
 <div class="page-header">
-    <h1>Mi Perfil</h1>
-    <p>Administra tu informacion personal y contrasena.</p>
+    <span class="page-kicker">Cuenta</span>
+    <h1>Mi perfil</h1>
+    <p>Administra tu información personal y tu contraseña.</p>
 </div>
 
 <div class="card" style="max-width:560px">
     <div class="card-header">
-        <h3>Datos de la Cuenta</h3>
+        <h3>Datos de la cuenta</h3>
     </div>
     <div class="card-body">
         <?php if ($error !== ''): ?>
@@ -114,31 +116,46 @@ $page_title = 'Mi Perfil';
             </div>
 
             <div class="form-group">
-                <label for="email">Correo electronico</label>
+                <label for="email">Correo electrónico</label>
                 <input type="email" id="email" name="email" class="form-control" required value="<?= htmlspecialchars($email) ?>">
             </div>
 
-            <hr style="border:none;border-top:1px solid var(--color-border);margin:24px 0">
+            <hr style="border:none;border-top:1px solid var(--hd-border);margin:24px 0">
 
-            <p class="text-muted text-small mb-4">Ingresa tu contrasena actual para guardar cambios. Si deseas cambiarla, completa los campos siguientes.</p>
+            <p class="text-muted text-small mb-4">Ingresa tu contraseña actual para guardar cambios. Si deseas cambiarla, completa los campos siguientes.</p>
 
             <div class="form-group">
-                <label for="password_actual">Contrasena actual</label>
-                <input type="password" id="password_actual" name="password_actual" class="form-control" required placeholder="Requerida para guardar cambios">
+                <label for="password_actual">Contraseña actual</label>
+                <div class="password-field">
+                    <input type="password" id="password_actual" name="password_actual" class="form-control" required placeholder="Requerida para guardar cambios" autocomplete="current-password">
+                    <button type="button" class="password-toggle" data-password-toggle aria-label="Mostrar contraseña" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                </div>
             </div>
 
             <div class="form-group">
-                <label for="password_nueva">Nueva contrasena <span class="text-muted">(opcional)</span></label>
-                <input type="password" id="password_nueva" name="password_nueva" class="form-control" placeholder="Minimo 8 caracteres" minlength="8">
+                <label for="password_nueva">Nueva contraseña <span class="text-muted">(opcional)</span></label>
+                <div class="password-field">
+                    <input type="password" id="password_nueva" name="password_nueva" class="form-control" placeholder="Entre 8 y 72 caracteres" minlength="8" maxlength="72" autocomplete="new-password">
+                    <button type="button" class="password-toggle" data-password-toggle aria-label="Mostrar contraseña" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                </div>
             </div>
 
             <div class="form-group">
-                <label for="password_confirmar">Confirmar nueva contrasena</label>
-                <input type="password" id="password_confirmar" name="password_confirmar" class="form-control" placeholder="Repite la nueva contrasena" minlength="8">
+                <label for="password_confirmar">Confirmar nueva contraseña</label>
+                <div class="password-field">
+                    <input type="password" id="password_confirmar" name="password_confirmar" class="form-control" placeholder="Repite la nueva contraseña" minlength="8" maxlength="72" autocomplete="new-password">
+                    <button type="button" class="password-toggle" data-password-toggle aria-label="Mostrar contraseña" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                </div>
             </div>
 
-            <div class="flex gap-4" style="margin-top:24px">
-                <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Guardar cambios</button>
                 <a href="javascript:history.back()" class="btn btn-outline">Cancelar</a>
             </div>
         </form>

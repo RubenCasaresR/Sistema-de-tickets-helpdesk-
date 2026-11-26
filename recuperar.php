@@ -37,10 +37,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if ($usuario) {
                     $token = bin2hex(random_bytes(32));
-                    $expira = date('Y-m-d H:i:s', strtotime('+1 hour'));
+                    $tokenHash = hash('sha256', $token);
+                    $expira = gmdate('Y-m-d H:i:s', time() + 3600);
 
-                    $ins = $pdo->prepare('INSERT INTO password_resets (usuario_id, token, expira_en) VALUES (:usuario_id, :token, :expira_en)');
-                    $ins->execute([':usuario_id' => $usuario['id'], ':token' => $token, ':expira_en' => $expira]);
+                    $pdo->beginTransaction();
+                    try {
+                        $pdo->prepare('UPDATE password_resets SET usado = 1 WHERE usuario_id = :usuario_id AND usado = 0')
+                            ->execute([':usuario_id' => $usuario['id']]);
+                        $ins = $pdo->prepare('INSERT INTO password_resets (usuario_id, token, expira_en) VALUES (:usuario_id, :token, :expira_en)');
+                        $ins->execute([':usuario_id' => $usuario['id'], ':token' => $tokenHash, ':expira_en' => $expira]);
+                        $pdo->commit();
+                    } catch (PDOException $e) {
+                        if ($pdo->inTransaction()) {
+                            $pdo->rollBack();
+                        }
+                        throw $e;
+                    }
 
                     if (file_exists(__DIR__ . '/helpers/mailer.php')) {
                         require_once __DIR__ . '/helpers/mailer.php';

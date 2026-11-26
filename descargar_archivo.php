@@ -52,19 +52,47 @@ if (!$tiene_acceso) {
 }
 
 // --- Serve file from secure path outside public root ---
+$base_dir = realpath(UPLOAD_PATH . '/tickets/' . $ticket_id);
 $path = UPLOAD_PATH . '/tickets/' . $ticket_id . '/' . basename($archivo['nombre_archivo']);
-if (!file_exists($path)) {
+$real_path = realpath($path);
+
+if ($base_dir === false || $real_path === false
+    || strncmp(strtolower($real_path), strtolower($base_dir . DIRECTORY_SEPARATOR), strlen($base_dir) + 1) !== 0
+    || !is_file($real_path)) {
     http_response_code(404);
     echo 'Archivo no encontrado.';
     exit;
 }
 
-$filename = $archivo['nombre_original'];
-$mime = $archivo['tipo'];
+$filename = preg_replace('/[\x00-\x1F\x7F]/', '', (string) $archivo['nombre_original']);
+if ($filename === '') {
+    $filename = 'archivo';
+}
+
+$allowed_mime = [
+    'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/zip', 'application/x-rar-compressed',
+    'text/plain'
+];
+
+$mime = in_array($archivo['tipo'], $allowed_mime, true) ? $archivo['tipo'] : 'application/octet-stream';
+$es_imagen = in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true);
+$disposicion = $es_imagen ? 'inline' : 'attachment';
+$fallback = preg_replace('/[^A-Za-z0-9._-]/', '_', $filename);
+if ($fallback === '') {
+    $fallback = 'archivo';
+}
 
 header('Content-Type: ' . $mime);
-header('Content-Disposition: inline; filename="' . rawurlencode($filename) . '"');
-header('Content-Length: ' . filesize($path));
+header('Content-Disposition: ' . $disposicion . '; filename="' . $fallback . '"; filename*=UTF-8\'\'' . rawurlencode($filename));
+header('Content-Length: ' . (int) filesize($real_path));
+header('Content-Security-Policy: default-src \'none\'; sandbox', true);
 header('X-Content-Type-Options: nosniff');
+header('Cache-Control: private, no-store, max-age=0');
 
-readfile($path);
+readfile($real_path);
